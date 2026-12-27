@@ -15,7 +15,15 @@ export const projects = [
     problem: "Property prices can depend on several factors. This experiment provides a space to study relationships between housing features and a continuous target value.",
     objective: ["Inspect and understand housing features.", "Prepare numerical and categorical variables.", "Train regression models.", "Compare predictions with actual values and interpret errors."],
     workflow: ["Problem understanding", "Data inspection", "Exploratory analysis", "Feature preparation", "Model training", "Residual and error analysis"],
-    evaluation: ["MAE", "MSE", "RMSE", "R² score"], status: "Project template", notebookUrl: "", sourceUrl: ""
+    evaluation: ["MAE", "MSE", "RMSE", "R² score"], status: "Project template", notebookUrl: "", sourceUrl: "",
+    notebook: {
+  title: "house price prediction",
+  htmlUrl: "/notebooks/linear_regression.html",
+
+  githubUrl: "",
+
+  downloadUrl: ""
+},
   },
   {
     slug: "customer-segmentation", title: "Customer Segmentation", category: "Clustering",

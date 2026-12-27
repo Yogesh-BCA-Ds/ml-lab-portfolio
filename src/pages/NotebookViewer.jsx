@@ -1,0 +1,118 @@
+import { Link, useParams } from "react-router-dom";
+import { projects } from "../data/projects";
+
+export default function NotebookViewer() {
+  const { slug } = useParams();
+
+  const project = projects.find(
+    (item) => item.slug === slug
+  );
+
+  const notebook = project?.notebook;
+
+  if (!project || !notebook?.htmlUrl) {
+    return (
+      <main className="inner-page notebook-page">
+        <div className="notebook-empty">
+          <span className="detail-eyebrow">
+            ML LAB / NOTEBOOK
+          </span>
+
+          <h1>Notebook not available yet.</h1>
+
+          <p>
+            The notebook for this experiment has not
+            been published yet.
+          </p>
+
+          <Link
+            className="detail-back-link"
+            to={`/projects/${slug}`}
+          >
+            ← Back to project
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="inner-page notebook-page">
+
+      <Link
+        className="detail-back-link"
+        to={`/projects/${project.slug}`}
+      >
+        ← Back to project
+      </Link>
+
+      <header className="notebook-header">
+        <div>
+          <span className="detail-eyebrow">
+            ML LAB / EXPERIMENT NOTEBOOK
+          </span>
+
+          <h1>{notebook.title || project.title}</h1>
+
+          <p>{project.description}</p>
+        </div>
+
+        <div className="notebook-actions">
+
+          <a
+            href={notebook.htmlUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="notebook-action"
+          >
+            Open separately ↗
+          </a>
+
+          {notebook.downloadUrl && (
+            <a
+              href={notebook.downloadUrl}
+              className="notebook-action primary"
+              download
+            >
+              Download .ipynb ↓
+            </a>
+          )}
+
+          {notebook.githubUrl && (
+            <a
+              href={notebook.githubUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="notebook-action"
+            >
+              GitHub source ↗
+            </a>
+          )}
+
+        </div>
+      </header>
+
+      <section className="notebook-container">
+
+        <div className="notebook-toolbar">
+          <span>NOTEBOOK VIEWER</span>
+
+          <span>
+            {project.category.toUpperCase()}
+          </span>
+        </div>
+
+        <iframe
+          className="notebook-frame"
+          src={notebook.htmlUrl}
+          title={`${project.title} notebook`}
+          loading="lazy"
+          sandbox="allow-scripts allow-downloads"
+          referrerPolicy="no-referrer"
+        />
+
+      </section>
+
+    </main>
+  );
+}

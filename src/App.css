@@ -1548,47 +1548,43 @@
   }
 }
 
-
 /* ==========================================
-   ML LAB — LOW RESOURCE PERFORMANCE MODE
-   Preserve liquid appearance, reduce GPU work
+   ML LAB — ADAPTIVE PERFORMANCE SYSTEM
+   Only lower-powered devices use this mode
    ========================================== */
 
-/* Remove continuous animations and expensive blur */
-.category-card::before,
-.project-card::before,
-.about-panel::before,
-.home-area-card::before,
-.home-process::before,
-.home-visual::before {
-  animation: none !important;
-  filter: none !important;
-  opacity: .25;
-}
-
-/* Remove backdrop blur */
-.category-card,
-.project-card,
-.about-panel,
-.home-area-card,
-.home-process,
-.home-visual,
-.navbar {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+.app.performance-lite {
+  /* Preserve the original theme colours */
+  background:
+    radial-gradient(
+      ellipse at 12% 8%,
+      rgba(117, 42, 190, .16),
+      transparent 32%
+    ),
+    radial-gradient(
+      ellipse at 88% 35%,
+      rgba(29, 119, 190, .10),
+      transparent 35%
+    ),
+    var(--bg);
 }
 
 /* Keep static liquid gradients */
-.category-card,
-.project-card,
-.about-panel,
-.home-area-card,
-.home-process,
-.home-visual {
+.app.performance-lite .category-card,
+.app.performance-lite .project-card,
+.app.performance-lite .about-panel,
+.app.performance-lite .home-area-card,
+.app.performance-lite .home-process,
+.app.performance-lite .home-visual {
   background:
+    linear-gradient(
+      135deg,
+      rgba(255,255,255,.06),
+      transparent 45%
+    ),
     radial-gradient(
       ellipse at 10% 10%,
-      rgba(157, 75, 235, .13),
+      rgba(157, 75, 235, .15),
       transparent 55%
     ),
     radial-gradient(
@@ -1596,55 +1592,108 @@
       rgba(45, 190, 235, .10),
       transparent 55%
     ),
-    #151027;
-}
+    var(--surface);
 
-/* Simpler shadows */
-.category-card,
-.project-card,
-.about-panel,
-.home-area-card,
-.home-process,
-.home-visual {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+
   box-shadow:
-    0 8px 22px rgba(0, 0, 0, .16),
-    inset 0 1px 0 rgba(255, 255, 255, .06);
+    0 8px 22px rgba(0,0,0,.13),
+    inset 0 1px 0 rgba(255,255,255,.06);
 }
 
-/* Lighter hover effects */
-.category-card:hover,
-.project-card:hover,
-.about-panel:hover,
-.home-area-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 9px 24px rgba(116, 65, 190, .16);
+/* Stop continuous liquid movement, but retain colour */
+.app.performance-lite .category-card::before,
+.app.performance-lite .project-card::before,
+.app.performance-lite .about-panel::before,
+.app.performance-lite .home-area-card::before,
+.app.performance-lite .home-process::before,
+.app.performance-lite .home-visual::before {
+  animation: none;
+  filter: blur(10px);
+  opacity: .30;
 }
 
-/* Disable animated light sweep */
-.category-card::after,
-.project-card::after,
-.about-panel::after,
-.home-area-card::after {
+/* Lighter navigation */
+.app.performance-lite .navbar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--bg);
+}
+
+/* Remove small badge and filter blurs */
+.app.performance-lite .project-category,
+.app.performance-lite .filter {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Keep attractive hover interactions */
+.app.performance-lite .category-card,
+.app.performance-lite .project-card,
+.app.performance-lite .about-panel,
+.app.performance-lite .home-area-card {
+  transition:
+    transform .18s ease,
+    border-color .18s ease;
+}
+
+.app.performance-lite .category-card:hover,
+.app.performance-lite .project-card:hover,
+.app.performance-lite .about-panel:hover,
+.app.performance-lite .home-area-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+}
+
+/* Remove animated light sweeps */
+.app.performance-lite .category-card::after,
+.app.performance-lite .project-card::after,
+.app.performance-lite .about-panel::after,
+.app.performance-lite .home-area-card::after {
   display: none;
 }
 
-/* Reduce transitions */
-.category-card,
-.project-card,
-.about-panel,
-.home-area-card,
-.home-button {
-  transition: border-color .15s ease;
+/* Lighter decorative glow */
+.app.performance-lite .visual-core,
+.app.performance-lite .detail-hero-glow {
+  filter: none;
 }
 
-/* Mobile and smaller devices */
-@media (max-width: 768px) {
-  .home-hero-grid {
-    opacity: .07;
-  }
+/* Preserve the light theme */
+.app.light.performance-lite .navbar {
+  background: var(--bg);
+}
 
-  .home-orbit-two {
-    display: none;
+.app.light.performance-lite .category-card,
+.app.light.performance-lite .project-card,
+.app.light.performance-lite .about-panel,
+.app.light.performance-lite .home-area-card,
+.app.light.performance-lite .home-process,
+.app.light.performance-lite .home-visual {
+  box-shadow:
+    0 8px 24px rgba(87,54,130,.07),
+    inset 0 1px 0 rgba(255,255,255,.65);
+}
+
+/* Touchscreen devices: no unnecessary hover movement */
+@media (hover: none) and (pointer: coarse) {
+  .category-card:hover,
+  .project-card:hover,
+  .about-panel:hover,
+  .home-area-card:hover {
+    transform: none;
+  }
+}
+
+/* Respect accessibility preferences on ALL devices */
+@media (prefers-reduced-motion: reduce) {
+  .app *,
+  .app *::before,
+  .app *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
   }
 }
 
@@ -1720,4 +1769,140 @@
   .detail-workflow { grid-template-columns: 1fr; }
   .detail-sidebar { grid-template-columns: 1fr; }
   .project-result { align-items: flex-start; }
+}
+
+
+/* ======================================
+   ML LAB — NOTEBOOK VIEWER
+   ====================================== */
+
+.notebook-page {
+  padding-top: 28px;
+  padding-bottom: 70px;
+}
+
+.notebook-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 25px;
+  padding: clamp(24px, 4vw, 42px);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background:
+    radial-gradient(
+      ellipse at 10% 10%,
+      rgba(157,75,235,.19),
+      transparent 55%
+    ),
+    radial-gradient(
+      ellipse at 90% 90%,
+      rgba(45,190,235,.12),
+      transparent 50%
+    ),
+    var(--surface);
+}
+
+.notebook-header h1 {
+  font-size: clamp(28px, 4vw, 44px);
+  margin: 15px 0 10px;
+}
+
+.notebook-header p {
+  max-width: 650px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.notebook-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.notebook-action {
+  display: inline-flex;
+  align-items: center;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 12px;
+  transition: .2s ease;
+}
+
+.notebook-action:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.notebook-action.primary {
+  background: linear-gradient(
+    120deg,
+    rgba(143,82,235,.25),
+    rgba(45,190,235,.15)
+  );
+  border-color: rgba(143,82,235,.5);
+}
+
+.notebook-container {
+  margin-top: 28px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.notebook-toolbar {
+  display: flex;
+  justify-content: space-between;
+  padding: 14px 18px;
+  background: #111827;
+  color: #d9caff;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  font-weight: 700;
+}
+
+.notebook-frame {
+  display: block;
+  width: 100%;
+  height: 82vh;
+  min-height: 650px;
+  border: none;
+  background: white;
+}
+
+.notebook-empty {
+  padding: 90px 0;
+}
+
+.notebook-empty h1 {
+  font-size: clamp(30px, 4vw, 46px);
+}
+
+.notebook-empty p {
+  color: var(--muted);
+}
+
+@media (max-width: 650px) {
+  .notebook-header {
+    align-items: flex-start;
+  }
+
+  .notebook-actions {
+    width: 100%;
+  }
+
+  .notebook-action {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .notebook-frame {
+    height: 75vh;
+    min-height: 500px;
+  }
 }

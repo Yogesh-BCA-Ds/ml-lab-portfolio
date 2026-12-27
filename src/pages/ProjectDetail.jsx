@@ -95,11 +95,10 @@ export default function ProjectDetail() {
             <span className="detail-side-kicker">EXPERIMENT MATERIAL</span>
             <h2>Explore the work</h2>
             <p>The notebook and source links can be connected when the project files are ready to publish.</p>
-            {project.notebookUrl ? (
-              <a className="detail-resource-link primary-resource" href={project.notebookUrl} target="_blank" rel="noreferrer">View notebook ↗</a>
-            ) : (
-              <span className="detail-resource-disabled">Notebook not published yet</span>
-            )}
+            {project.notebook?.htmlUrl ? (
+            <Link className="detail-resource-link primary-resource" to={`/projects/${project.slug}/notebook`}>
+                View interactive notebook ↗
+            </Link>) : (<span className="detail-resource-disabled"> Notebook not published yet </span>)}
             {project.sourceUrl ? (
               <a className="detail-resource-link" href={project.sourceUrl} target="_blank" rel="noreferrer">Source code ↗</a>
             ) : (
