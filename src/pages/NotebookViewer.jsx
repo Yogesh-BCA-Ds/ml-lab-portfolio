@@ -1,3 +1,4 @@
+
 import { Link, useParams } from "react-router-dom";
 import { projects } from "../data/projects";
 
@@ -38,7 +39,6 @@ export default function NotebookViewer() {
 
   return (
     <main className="inner-page notebook-page">
-
       <Link
         className="detail-back-link"
         to={`/projects/${project.slug}`}
@@ -54,11 +54,12 @@ export default function NotebookViewer() {
 
           <h1>{notebook.title || project.title}</h1>
 
-          <p>{project.description}</p>
+          <p>
+            {notebook.description || project.description}
+          </p>
         </div>
 
         <div className="notebook-actions">
-
           <a
             href={notebook.htmlUrl}
             target="_blank"
@@ -68,10 +69,18 @@ export default function NotebookViewer() {
             Open separately ↗
           </a>
 
+          <a
+            href={notebook.htmlUrl}
+            download
+            className="notebook-action primary"
+          >
+            Download HTML ↓
+          </a>
+
           {notebook.downloadUrl && (
             <a
               href={notebook.downloadUrl}
-              className="notebook-action primary"
+              className="notebook-action"
               download
             >
               Download .ipynb ↓
@@ -88,18 +97,13 @@ export default function NotebookViewer() {
               GitHub source ↗
             </a>
           )}
-
         </div>
       </header>
 
       <section className="notebook-container">
-
         <div className="notebook-toolbar">
           <span>NOTEBOOK VIEWER</span>
-
-          <span>
-            {project.category.toUpperCase()}
-          </span>
+          <span>{project.category.toUpperCase()}</span>
         </div>
 
         <iframe
@@ -110,9 +114,7 @@ export default function NotebookViewer() {
           sandbox="allow-scripts allow-downloads"
           referrerPolicy="no-referrer"
         />
-
       </section>
-
     </main>
   );
 }
