@@ -28,9 +28,9 @@ export default function NotebookViewer() {
 
           <Link
             className="detail-back-link"
-            to={`/projects/${slug}`}
+            to={project ? `/projects/${slug}` : "/projects"}
           >
-            ← Back to project
+            ← Back to projects
           </Link>
         </div>
       </main>
@@ -70,18 +70,18 @@ export default function NotebookViewer() {
           </a>
 
           <a
-            href={notebook.htmlUrl}
+            href={notebook.downloadUrl || notebook.htmlUrl}
             download
             className="notebook-action primary"
           >
             Download HTML ↓
           </a>
 
-          {notebook.downloadUrl && (
+          {notebook.ipynbUrl && (
             <a
-              href={notebook.downloadUrl}
-              className="notebook-action"
+              href={notebook.ipynbUrl}
               download
+              className="notebook-action"
             >
               Download .ipynb ↓
             </a>
@@ -118,3 +118,4 @@ export default function NotebookViewer() {
     </main>
   );
 }
+
