@@ -13,7 +13,8 @@ export default function Navbar({ dark, setDark }) {
         <NavLink to="/" end>Home</NavLink>
         <NavLink to="/projects">Projects</NavLink>
         <NavLink to="/about">About</NavLink>
-        <a href="mailto:your-email@example.com">Contact</a>
+        <NavLink to="/admin/login">Admin</NavLink>
+        <a href="mailto:yogeshwanocoder@gmail.com">Contact</a>
       </nav>
 
       <div className="nav-actions">
