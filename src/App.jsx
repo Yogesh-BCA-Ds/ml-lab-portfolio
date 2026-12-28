@@ -91,7 +91,7 @@ function Layout() {
 
         {/* Private admin area */}
         <Route path="/admin/login" element={<AdminLogin />} />
-
+        <Route path="/admin/preview" element={<AdminDashboard />} />
         <Route
           path="/admin"
           element={
