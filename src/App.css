@@ -2911,3 +2911,52 @@
     font-size: 9px;
   }
 }
+
+.admin-upload-section {
+  padding: 20px;
+  margin: 18px 0;
+  border: 1px solid var(--border-color, #dedfe5);
+  border-radius: 12px;
+  background: var(--card-background, #ffffff);
+}
+
+.admin-upload-section h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.admin-upload-section p {
+  margin: 8px 0 14px;
+  line-height: 1.6;
+  color: var(--text-secondary, #777);
+  font-size: 0.9rem;
+}
+
+.admin-upload-section input[type="file"] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  padding: 12px;
+  border: 1px dashed var(--border-color, #bfc2cc);
+  border-radius: 8px;
+  background: var(--card-background, #fff);
+}
+
+.admin-selected-file,
+.admin-selected-files {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(40, 150, 100, 0.08);
+  color: var(--text-color, #333);
+  overflow-wrap: anywhere;
+}
+
+.admin-selected-files div {
+  margin-top: 7px;
+}
+
+.admin-upload-hint {
+  font-size: 0.82rem !important;
+  margin-bottom: 0 !important;
+}

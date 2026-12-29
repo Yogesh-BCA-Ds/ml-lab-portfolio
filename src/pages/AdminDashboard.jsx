@@ -15,7 +15,6 @@ const emptyForm = {
   objective: "",
   workflow: "",
   evaluation: "",
-  notebookHtml: "",
   notebookGithub: "",
   sourceUrl: "",
   status: "Draft",
@@ -86,6 +85,8 @@ export default function AdminDashboard() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [notebookFile, setNotebookFile] = useState(null);
+  const [visualizationFiles, setVisualizationFiles] = useState([]);
 
   useEffect(() => {
     try {
@@ -121,6 +122,8 @@ export default function AdminDashboard() {
     setError("");
     setMessage("");
     setShowForm(true);
+    setNotebookFile(null);
+    setVisualizationFiles([]);
   }
 
   function openEditProject(project) {
@@ -129,6 +132,8 @@ export default function AdminDashboard() {
     setError("");
     setMessage("");
     setShowForm(true);
+    setNotebookFile(null);
+    setVisualizationFiles([]);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -180,17 +185,22 @@ export default function AdminDashboard() {
       workflow: toList(form.workflow),
       evaluation: toList(form.evaluation),
       status: form.status,
-      notebook:
-        form.notebookHtml.trim() || form.notebookGithub.trim()
-          ? {
-              ...(existing?.notebook || {}),
-              title: form.title.trim(),
-              description: form.description.trim(),
-              htmlUrl: form.notebookHtml.trim(),
-              githubUrl: form.notebookGithub.trim(),
-            }
-          : null,
-      sourceUrl: form.sourceUrl.trim(),
+      notebook: existing?.notebook
+  ? {
+      ...existing.notebook,
+      title: form.title.trim(),
+      description: form.description.trim(),
+      githubUrl: form.notebookGithub.trim(),
+    }
+  : form.notebookGithub.trim()
+    ? {
+        title: form.title.trim(),
+        description: form.description.trim(),
+        githubUrl: form.notebookGithub.trim(),
+      }
+    : null,
+
+visualizations: existing?.visualizations || [],
     };
 
     if (editingSlug) {
@@ -460,20 +470,93 @@ export default function AdminDashboard() {
                 />
               </label>
 
-              <div className="admin-form-divider">
-                Notebook and source links
+	      <div className="admin-form-divider">
+                  Notebook and visualizations
               </div>
 
-              <label>
-                Notebook HTML URL
-                <input
-                  name="notebookHtml"
-                  value={form.notebookHtml}
-                  onChange={updateField}
-                  placeholder="/notebooks/example.html"
-                />
-              </label>
+              <section className="admin-upload-section">
+              <h3>Jupyter Notebook</h3>
+              <p>Select your original .ipynb file. The backend will later
+                 convert it into an HTML notebook and store both files.
+              </p>
 
+  <input
+    type="file"
+    accept=".ipynb,application/json"
+    onChange={(event) => {
+      const file = event.target.files?.[0] || null;
+
+      if (file && !file.name.toLowerCase().endsWith(".ipynb")) {
+        setError("Please select a Jupyter .ipynb file.");
+        event.target.value = "";
+        setNotebookFile(null);
+        return;
+      }
+
+      setError("");
+      setNotebookFile(file);
+    }}
+  />
+
+  {notebookFile && (
+    <p className="admin-selected-file">
+      Selected notebook: {notebookFile.name}
+    </p>
+  )}
+
+  {!notebookFile && (
+    <p className="admin-upload-hint">
+      No new notebook selected.
+    </p>
+  )}
+</section>
+
+<section className="admin-upload-section">
+  <h3>Experiment graphs and images</h3>
+
+  <p>
+    Select multiple images, such as actual model evaluation
+    graphs, charts and other experiment outputs.
+  </p>
+
+  <input
+    type="file"
+    accept="image/png,image/jpeg,image/webp"
+    multiple
+    onChange={(event) => {
+      const files = Array.from(event.target.files || []);
+
+      const validFiles = files.filter((file) =>
+        ["image/png", "image/jpeg", "image/webp"].includes(file.type)
+      );
+
+      if (validFiles.length !== files.length) {
+        setError("Only PNG, JPG and WEBP images are accepted.");
+      } else {
+        setError("");
+      }
+
+      setVisualizationFiles(validFiles);
+    }}
+  />
+
+  {visualizationFiles.length > 0 && (
+    <div className="admin-selected-files">
+      <strong>Selected images:</strong>
+
+      {visualizationFiles.map((file, index) => (
+        <div key={`${file.name}-${index}`}>
+          {index + 1}. {file.name}
+        </div>
+      ))}
+    </div>
+  )}
+
+  <p className="admin-upload-hint">
+    Image captions and permanent uploads will be handled
+    when the backend is connected.
+  </p>
+</section>
               <label>
                 Notebook GitHub URL
                 <input
