@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { projects } from "../data/projects";
+import { getPublishedProjects } from "../data/projectStore";
 
-export default function Projects() {
+
+  export default function Projects() {
   const [filter, setFilter] = useState("All");
+  const [projects] = useState(() => getPublishedProjects());
   const visibleProjects = filter === "All"
     ? projects
     : projects.filter((project) => project.category === filter);

@@ -1,13 +1,12 @@
-
 import { Link, useParams } from "react-router-dom";
-import { projects } from "../data/projects";
+import { getPublishedProjects } from "../data/projectStore";
 
 export default function NotebookViewer() {
   const { slug } = useParams();
 
-  const project = projects.find(
-    (item) => item.slug === slug
-  );
+  const project = getPublishedProjects().find(
+  (item) => item.slug === slug
+);
 
   const notebook = project?.notebook;
 

@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import { projects } from "../data/projects";
+import { getPublishedProjects } from "../data/projectStore";
 
 function DetailSection({ number, title, children, className = "" }) {
   return (
@@ -110,9 +110,9 @@ function ResultsPanel({ results }) {
 export default function ProjectDetail() {
   const { slug } = useParams();
 
-  const project = projects.find(
-    (item) => item.slug === slug
-  );
+  const project = getPublishedProjects().find(
+  (item) => item.slug === slug
+);
 
   if (!project) {
     return (
