@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useAdminAuth } from "../context/AdminAuthContext";
 import { projects as initialProjects } from "../data/projects";
 
 const STORAGE_KEY = "ml_lab_admin_projects_v1";
@@ -76,6 +77,12 @@ function loadProjects() {
 }
 
 export default function AdminDashboard() {
+  const navigate = useNavigate();
+  const { logout } = useAdminAuth();
+  async function handleLogout() {
+      await logout();
+      navigate("/admin/login", { replace: true });
+      }
   const [projectList, setProjectList] = useState(loadProjects);
   const [form, setForm] = useState(emptyForm);
   const [editingSlug, setEditingSlug] = useState(null);
@@ -277,7 +284,7 @@ visualizations: existing?.visualizations || [],
         <div className="admin-sidebar-bottom">
           <span className="admin-online-dot" />
           Local preview mode
-          <Link to="/admin/login">Admin login</Link>
+          <button type="button" className="admin-side-link" onClick={handleLogout}> Sign out </button>
           <Link to="/">View public site ↗</Link>
         </div>
       </aside>

@@ -76,7 +76,7 @@ export function AdminAuthProvider({ children }) {
       return {
         success: false,
         message:
-          "Cannot reach the authentication server. Flask login will be connected in the backend step.",
+          "Cannot reach the authentication server. please try again. ",
       };
     }
   }, []);
