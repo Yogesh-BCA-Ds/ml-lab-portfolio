@@ -1,107 +1,95 @@
 import json
+import mimetypes
 import os
 import re
 import tempfile
+import uuid
 from pathlib import Path
 
-from flask import Blueprint, jsonify, request, send_from_directory
-from werkzeug.utils import secure_filename
 import nbformat
 from nbconvert import HTMLExporter
-import uuid
+from flask import Blueprint, jsonify, request
+from werkzeug.utils import secure_filename
 
 from auth import admin_required
-
+import database
+import object_storage
 
 projects_api = Blueprint("projects_api", __name__)
-
 BACKEND_DIR = Path(__file__).resolve().parent
 DATA_FILE = BACKEND_DIR / "data" / "projects.json"
 UPLOAD_DIR = BACKEND_DIR / "uploads"
 MAX_NOTEBOOK_BYTES = 20 * 1024 * 1024
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
-
-ALLOWED_CATEGORIES = {
-    "Regression",
-    "Classification",
-    "Clustering",
-}
+ALLOWED_CATEGORIES = {"Regression", "Classification", "Clustering"}
 
 
 def read_projects():
+    if database.database_enabled():
+        return database.get_projects()
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
-
     if not DATA_FILE.exists():
         return []
-
     try:
         with DATA_FILE.open("r", encoding="utf-8") as file:
             data = json.load(file)
-
         if not isinstance(data, list):
             raise ValueError("Projects data must be a list.")
-
         return data
-
     except (json.JSONDecodeError, OSError, ValueError):
         raise RuntimeError("Could not read projects.json.")
 
 
 def write_projects(projects):
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
-
     temporary_path = None
-
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=DATA_FILE.parent,
-            delete=False,
-        ) as file:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=str(DATA_FILE.parent), delete=False) as file:
             json.dump(projects, file, indent=2, ensure_ascii=False)
             temporary_path = file.name
-
-        os.replace(temporary_path, DATA_FILE)
-
+        os.replace(temporary_path, str(DATA_FILE))
     finally:
         if temporary_path and os.path.exists(temporary_path):
             os.unlink(temporary_path)
 
 
+def save_project(project):
+    if database.database_enabled():
+        database.save_project(project)
+        return
+    projects = read_projects()
+    for index, existing in enumerate(projects):
+        if existing.get("slug") == project["slug"]:
+            projects[index] = project
+            write_projects(projects)
+            return
+    projects.append(project)
+    write_projects(projects)
+
+
 def validate_project(data):
     if not isinstance(data, dict):
         return None, "Project data must be an object."
-
     title = data.get("title")
     if not isinstance(title, str) or not title.strip():
         return None, "Project title is required."
-
     slug = data.get("slug")
     if not isinstance(slug, str) or not slug.strip():
         return None, "Project slug is required."
-
     slug = slug.strip().lower()
-
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
         return None, "Slug must contain lowercase letters, numbers and hyphens."
-
     category = data.get("category", "Regression")
     if category not in ALLOWED_CATEGORIES:
         return None, "Invalid project category."
-
     status = data.get("status", "Draft")
     if status not in {"Draft", "Published"}:
         return None, "Status must be Draft or Published."
-
-    list_fields = ["algorithms", "objective", "workflow", "evaluation"]
-
-    for field in list_fields:
+    for field in ("algorithms", "objective", "workflow", "evaluation"):
         if field in data and not isinstance(data[field], list):
-            return None, f"{field} must be a list."
-
-    project = {
+            return None, "{} must be a list.".format(field)
+    return {
         **data,
         "slug": slug,
         "title": title.strip(),
@@ -114,119 +102,79 @@ def validate_project(data):
         "objective": data.get("objective", []),
         "workflow": data.get("workflow", []),
         "evaluation": data.get("evaluation", []),
-    }
+    }, None
 
-    return project, None
+
+def _response_projects(projects):
+    return [object_storage.expose_project_urls(item) if object_storage.storage_enabled() else item for item in projects]
 
 
 @projects_api.route("/api/projects", methods=["GET"])
 def public_projects():
     try:
-        projects = read_projects()
-        published = [
-            project for project in projects
-            if project.get("status") == "Published"
-        ]
-
-        return jsonify({
-            "success": True,
-            "projects": published,
-        }), 200
-
-    except RuntimeError as error:
-        return jsonify({
-            "success": False,
-            "message": str(error),
-        }), 500
+        projects = [p for p in read_projects() if p.get("status") == "Published"]
+        return jsonify({"success": True, "projects": _response_projects(projects)}), 200
+    except Exception as error:
+        return jsonify({"success": False, "message": "Could not load projects: {}".format(str(error))}), 500
 
 
 @projects_api.route("/api/admin/projects", methods=["GET"])
 @admin_required
 def admin_get_projects():
     try:
-        return jsonify({
-            "success": True,
-            "projects": read_projects(),
-        }), 200
-
-    except RuntimeError as error:
-        return jsonify({
-            "success": False,
-            "message": str(error),
-        }), 500
+        return jsonify({"success": True, "projects": _response_projects(read_projects())}), 200
+    except Exception as error:
+        return jsonify({"success": False, "message": "Could not load projects: {}".format(str(error))}), 500
 
 
 @projects_api.route("/api/admin/projects", methods=["POST"])
 @admin_required
 def create_project():
-    data = request.get_json(silent=True)
-
-    project, error = validate_project(data)
+    project, error = validate_project(request.get_json(silent=True))
     if error:
         return jsonify({"success": False, "message": error}), 400
-
     try:
-        projects = read_projects()
-
-        if any(item.get("slug") == project["slug"] for item in projects):
-            return jsonify({
-                "success": False,
-                "message": "A project with this slug already exists.",
-            }), 409
-
-        projects.append(project)
-        write_projects(projects)
-
-        return jsonify({
-            "success": True,
-            "message": "Project created successfully.",
-            "project": project,
-        }), 201
-
-    except RuntimeError as error:
-        return jsonify({"success": False, "message": str(error)}), 500
+        if any(item.get("slug") == project["slug"] for item in read_projects()):
+            return jsonify({"success": False, "message": "A project with this slug already exists."}), 409
+        save_project(project)
+        return jsonify({"success": True, "message": "Project created successfully.", "project": project}), 201
+    except Exception as error:
+        return jsonify({"success": False, "message": "Could not create project: {}".format(str(error))}), 500
 
 
 @projects_api.route("/api/admin/projects/<slug>", methods=["PUT"])
 @admin_required
 def update_project(slug):
-    data = request.get_json(silent=True)
-
-    project, error = validate_project(data)
+    project, error = validate_project(request.get_json(silent=True))
     if error:
         return jsonify({"success": False, "message": error}), 400
-
     if project["slug"] != slug:
-        return jsonify({
-            "success": False,
-            "message": "The project slug in the URL must match the submitted slug.",
-        }), 400
-
+        return jsonify({"success": False, "message": "The project slug in the URL must match the submitted slug."}), 400
     try:
         projects = read_projects()
-
-        index = next(
-            (i for i, item in enumerate(projects) if item.get("slug") == slug),
-            None,
-        )
-
-        if index is None:
-            return jsonify({
-                "success": False,
-                "message": "Project not found.",
-            }), 404
-
-        projects[index] = project
-        write_projects(projects)
-
-        return jsonify({
-            "success": True,
-            "message": "Project updated successfully.",
-            "project": project,
-        }), 200
-
-    except RuntimeError as error:
-        return jsonify({"success": False, "message": str(error)}), 500
+        existing = next((item for item in projects if item.get("slug") == slug), None)
+        if existing is None:
+            return jsonify({"success": False, "message": "Project not found."}), 404
+        # Preserve server-managed object keys when the frontend edits ordinary project fields.
+        if existing.get("notebook"):
+            incoming_notebook = project.get("notebook") or {}
+            project["notebook"] = {**existing["notebook"], **incoming_notebook}
+        if existing.get("visualizations"):
+            incoming_images = project.get("visualizations")
+            if not incoming_images:
+                project["visualizations"] = existing["visualizations"]
+            else:
+                existing_by_key = {x.get("key"): x for x in existing["visualizations"] if x.get("key")}
+                project["visualizations"] = [
+                    {**existing_by_key.get(x.get("key"), {}), **x} if x.get("key") else x
+                    for x in incoming_images
+                ]
+        if object_storage.storage_enabled() and existing.get("status") != project.get("status"):
+            object_storage.sync_project_visibility(project, project.get("status") == "Published")
+        save_project(project)
+        return jsonify({"success": True, "message": "Project updated successfully.", "project": object_storage.expose_project_urls(project) if object_storage.storage_enabled() else project}), 200
+    except Exception as error:
+        return jsonify({"success": False, "message": "Could not update project: {}".format(str(error))}), 500
 
 
 @projects_api.route("/api/admin/projects/<slug>", methods=["DELETE"])
@@ -234,53 +182,43 @@ def update_project(slug):
 def delete_project(slug):
     try:
         projects = read_projects()
-
-        remaining = [
-            project for project in projects
-            if project.get("slug") != slug
-        ]
-
-        if len(remaining) == len(projects):
-            return jsonify({
-                "success": False,
-                "message": "Project not found.",
-            }), 404
-
-        write_projects(remaining)
-
-        return jsonify({
-            "success": True,
-            "message": "Project deleted successfully.",
-        }), 200
-
-    except RuntimeError as error:
-        return jsonify({"success": False, "message": str(error)}), 500
-        
+        project = next((item for item in projects if item.get("slug") == slug), None)
+        if project is None:
+            return jsonify({"success": False, "message": "Project not found."}), 404
+        if object_storage.storage_enabled():
+            object_storage.delete_project_assets(project)
+        if database.database_enabled():
+            database.remove_project(slug)
+        else:
+            write_projects([item for item in projects if item.get("slug") != slug])
+        return jsonify({"success": True, "message": "Project deleted successfully."}), 200
+    except Exception as error:
+        return jsonify({"success": False, "message": "Could not delete project: {}".format(str(error))}), 500
 
 
 @projects_api.route("/api/admin/projects/<slug>/uploads", methods=["POST"])
 @admin_required
 def upload_project_files(slug):
-    """Store a notebook and/or project visualizations on local disk."""
+    """Validate notebooks, convert to HTML, and store assets in Neon Object Storage."""
+    uploaded_keys = []
     try:
         projects = read_projects()
         project = next((item for item in projects if item.get("slug") == slug), None)
         if project is None:
             return jsonify({"success": False, "message": "Project not found."}), 404
-
         notebook_file = request.files.get("notebook")
         image_files = request.files.getlist("visualizations")
-        captions_raw = request.form.get("visualization_captions", "[]")
         try:
-            captions = json.loads(captions_raw)
+            captions = json.loads(request.form.get("visualization_captions", "[]"))
             if not isinstance(captions, list):
                 captions = []
         except (TypeError, ValueError):
             captions = []
-
         if not notebook_file and not image_files:
             return jsonify({"success": False, "message": "Choose a notebook or at least one image."}), 400
 
+        use_object_storage = object_storage.storage_enabled()
+        bucket = object_storage.PUBLIC_BUCKET if project.get("status") == "Published" else object_storage.PRIVATE_BUCKET
         if notebook_file and notebook_file.filename:
             original_name = secure_filename(notebook_file.filename)
             if Path(original_name).suffix.lower() != ".ipynb":
@@ -289,67 +227,96 @@ def upload_project_files(slug):
             if len(raw) > MAX_NOTEBOOK_BYTES:
                 return jsonify({"success": False, "message": "Notebook exceeds the 20 MB limit."}), 413
             try:
-                notebook_node = nbformat.reads(raw.decode("utf-8"), as_version=4)
-                nbformat.validate(notebook_node)
-                exporter = HTMLExporter()
-                html_body, _resources = exporter.from_notebook_node(notebook_node)
+                node = nbformat.reads(raw.decode("utf-8"), as_version=4)
+                nbformat.validate(node)
+                html_body, _resources = HTMLExporter().from_notebook_node(node)
+                html_bytes = html_body.encode("utf-8")
             except Exception as error:
                 return jsonify({"success": False, "message": "Notebook validation/conversion failed: " + str(error)}), 400
-
-            folder = UPLOAD_DIR / "notebooks" / slug
-            folder.mkdir(parents=True, exist_ok=True)
             token = uuid.uuid4().hex
             stem = Path(original_name).stem[:80] or "notebook"
-            ipynb_name = token + "-" + stem + ".ipynb"
-            html_name = token + "-" + stem + ".html"
-            with (folder / ipynb_name).open("wb") as output:
-                output.write(raw)
-            with (folder / html_name).open("w", encoding="utf-8") as output:
-                output.write(html_body)
+            base = "{}/notebooks/{}-{}".format(slug, token, stem)
+            ipynb_key = base + ".ipynb"
+            html_key = base + ".html"
+            if use_object_storage:
+                object_storage.upload_bytes(bucket, ipynb_key, raw, "application/x-ipynb+json")
+                uploaded_keys.append((bucket, ipynb_key))
+                object_storage.upload_bytes(bucket, html_key, html_bytes, "text/html; charset=utf-8")
+                uploaded_keys.append((bucket, html_key))
+                notebook_locations = {
+                    "bucket": bucket,
+                    "htmlUrlKey": html_key,
+                    "downloadUrlKey": html_key,
+                    "ipynbUrlKey": ipynb_key,
+                }
+            else:
+                local_folder = UPLOAD_DIR / "notebooks" / slug
+                local_folder.mkdir(parents=True, exist_ok=True)
+                with (local_folder / Path(ipynb_key).name).open("wb") as output:
+                    output.write(raw)
+                with (local_folder / Path(html_key).name).open("wb") as output:
+                    output.write(html_bytes)
+                base_url = "/api/uploads/notebooks/{}/".format(slug)
+                notebook_locations = {
+                    "htmlUrl": base_url + Path(html_key).name,
+                    "downloadUrl": base_url + Path(html_key).name,
+                    "ipynbUrl": base_url + Path(ipynb_key).name,
+                }
             project["notebook"] = {
                 **(project.get("notebook") or {}),
                 "title": project.get("title", "Experiment notebook"),
                 "description": project.get("description", ""),
-                "htmlUrl": "/api/uploads/notebooks/{}/{}".format(slug, html_name),
-                "downloadUrl": "/api/uploads/notebooks/{}/{}".format(slug, html_name),
-                "ipynbUrl": "/api/uploads/notebooks/{}/{}".format(slug, ipynb_name),
+                **notebook_locations,
             }
 
         uploaded_images = []
-        image_folder = UPLOAD_DIR / "visualizations" / slug
-        if image_files:
-            image_folder.mkdir(parents=True, exist_ok=True)
         for index, image_file in enumerate(image_files):
             if not image_file or not image_file.filename:
                 continue
             safe_name = secure_filename(image_file.filename)
             extension = Path(safe_name).suffix.lower()
             if extension not in ALLOWED_IMAGE_EXTENSIONS:
-                return jsonify({"success": False, "message": "Only PNG, JPG and WEBP images are accepted."}), 400
+                raise ValueError("Only PNG, JPG and WEBP images are accepted.")
             content = image_file.read(MAX_IMAGE_BYTES + 1)
             if len(content) > MAX_IMAGE_BYTES:
-                return jsonify({"success": False, "message": "Each image must be 10 MB or smaller."}), 413
-            stored_name = uuid.uuid4().hex + extension
-            with (image_folder / stored_name).open("wb") as output:
-                output.write(content)
+                raise OverflowError("Each image must be 10 MB or smaller.")
+            key = "{}/visualizations/{}{}".format(slug, uuid.uuid4().hex, extension)
+            content_type = mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
+            if use_object_storage:
+                object_storage.upload_bytes(bucket, key, content, content_type)
+                uploaded_keys.append((bucket, key))
+                image_location = {"key": key, "bucket": bucket}
+            else:
+                image_folder = UPLOAD_DIR / "visualizations" / slug
+                image_folder.mkdir(parents=True, exist_ok=True)
+                local_name = Path(key).name
+                with (image_folder / local_name).open("wb") as output:
+                    output.write(content)
+                image_location = {"url": "/api/uploads/visualizations/{}/{}".format(slug, local_name)}
             caption = captions[index] if index < len(captions) and isinstance(captions[index], str) else Path(safe_name).stem.replace("_", " ").replace("-", " ")
             uploaded_images.append({
-                "url": "/api/uploads/visualizations/{}/{}".format(slug, stored_name),
+                **image_location,
                 "filename": safe_name,
                 "caption": caption.strip() or Path(safe_name).stem,
             })
-
         project["visualizations"] = (project.get("visualizations") or []) + uploaded_images
-        write_projects(projects)
-        return jsonify({"success": True, "message": "Files uploaded successfully.", "project": project}), 200
-
-    except RuntimeError as error:
-        return jsonify({"success": False, "message": str(error)}), 500
-    except OSError:
-        return jsonify({"success": False, "message": "Could not save uploaded files."}), 500
+        save_project(project)
+        response_project = object_storage.expose_project_urls(project) if use_object_storage else project
+        return jsonify({"success": True, "message": "Files uploaded successfully.", "project": response_project}), 200
+    except OverflowError as error:
+        return jsonify({"success": False, "message": str(error)}), 413
+    except ValueError as error:
+        return jsonify({"success": False, "message": str(error)}), 400
+    except Exception as error:
+        for bucket, key in uploaded_keys:
+            try:
+                object_storage.delete_object(bucket, key)
+            except Exception:
+                pass
+        return jsonify({"success": False, "message": "Upload failed: {}".format(str(error))}), 500
 
 
 @projects_api.route("/api/uploads/<path:filename>", methods=["GET"])
 def serve_uploaded_file(filename):
-    # send_from_directory applies safe path handling; only the upload directory is exposed.
+    from flask import send_from_directory
     return send_from_directory(str(UPLOAD_DIR), filename, conditional=True)

@@ -7,6 +7,7 @@ from flask import Flask, jsonify
 
 from auth import admin_auth
 from projects import projects_api
+import database
 
 # Load the backend's private environment file.
 load_dotenv(Path(__file__).with_name(".env"))
@@ -35,6 +36,10 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
 )
 
+
+# Initialize PostgreSQL schema and import the existing JSON project data once.
+if os.getenv("DATABASE_URL"):
+    database.init_db()
 
 # Register administrator authentication routes.
 app.register_blueprint(admin_auth)
