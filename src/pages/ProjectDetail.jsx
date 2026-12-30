@@ -272,6 +272,21 @@ export default function ProjectDetail() {
             )}
           </DetailSection>
 
+          {Array.isArray(project.visualizations) && project.visualizations.length > 0 && (
+            <DetailSection number="06" title="Experiment visualizations">
+              <div className="project-visualization-gallery">
+                {project.visualizations.map((visualization, index) => (
+                  <figure className="project-visualization-item" key={`${visualization.url}-${index}`}>
+                    <a href={visualization.url} target="_blank" rel="noreferrer">
+                      <img src={visualization.url} alt={visualization.caption || `Experiment visualization ${index + 1}`} loading="lazy" />
+                    </a>
+                    {visualization.caption && <figcaption>{visualization.caption}</figcaption>}
+                  </figure>
+                ))}
+              </div>
+            </DetailSection>
+          )}
+
           <ResultsPanel results={project.results} />
 
         </div>

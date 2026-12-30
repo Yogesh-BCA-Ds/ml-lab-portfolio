@@ -6,6 +6,7 @@ import {
   getAdminProjects,
   removeProject,
   updateProject,
+  uploadProjectFiles,
 } from "../api/projects";
 
 const emptyForm = {
@@ -212,13 +213,23 @@ export default function AdminDashboard() {
     try {
       if (editingSlug) {
         await updateProject(editingSlug, updatedProject);
-        setMessage("Project updated successfully.");
       } else {
         await createProject(updatedProject);
-        setMessage("Project created successfully.");
+        // If a later file upload fails, a retry updates this project instead
+        // of attempting to create a duplicate slug.
+        setEditingSlug(slug);
+      }
+
+      if (notebookFile || visualizationFiles.length > 0) {
+        await uploadProjectFiles(slug, notebookFile, visualizationFiles);
       }
 
       setProjectList(await getAdminProjects());
+      setMessage(
+        notebookFile || visualizationFiles.length > 0
+          ? "Project saved and selected files uploaded successfully."
+          : editingSlug ? "Project updated successfully." : "Project created successfully."
+      );
       setShowForm(false);
       setEditingSlug(null);
       setForm(emptyForm);
@@ -300,7 +311,7 @@ export default function AdminDashboard() {
           <span className="admin-preview-label">FLASK API</span>
         </header>
 
-        <div className="admin-preview-warning">Project changes are saved through the Flask API. Notebook and image file uploads will be enabled in the storage integration stage.</div>
+        <div className="admin-preview-warning">Projects, notebook conversion and visualization uploads are handled by the Flask API. Files are currently stored locally; Cloudflare R2 will replace local storage during deployment.</div>
 
         <section className="admin-stats" id="admin-overview">
           <article className="admin-stat-card">
@@ -482,8 +493,7 @@ export default function AdminDashboard() {
 
               <section className="admin-upload-section">
               <h3>Jupyter Notebook</h3>
-              <p>Select your original .ipynb file. The backend will later
-                 convert it into an HTML notebook and store both files.
+              <p>Select your original .ipynb file. Flask validates it, converts it to HTML, and stores both versions.
               </p>
 
   <input
@@ -559,8 +569,7 @@ export default function AdminDashboard() {
   )}
 
   <p className="admin-upload-hint">
-    Image captions and permanent uploads will be handled
-    when the backend is connected.
+    Images upload with captions generated from their filenames. You can refine captions in a later content-editing pass.
   </p>
 </section>
               <label>

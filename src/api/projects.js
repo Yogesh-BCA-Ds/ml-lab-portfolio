@@ -49,3 +49,26 @@ export function removeProject(slug) {
     method: "DELETE",
   });
 }
+
+
+export async function uploadProjectFiles(slug, notebookFile, visualizationFiles = []) {
+  const formData = new FormData();
+  if (notebookFile) formData.append("notebook", notebookFile);
+  visualizationFiles.forEach((file) => formData.append("visualizations", file));
+  formData.append(
+    "visualization_captions",
+    JSON.stringify(visualizationFiles.map((file) =>
+      file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ")
+    ))
+  );
+
+  const response = await fetch(`${API_BASE}/admin/projects/${encodeURIComponent(slug)}/uploads`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+    body: formData,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || `Upload failed (${response.status}).`);
+  return data;
+}

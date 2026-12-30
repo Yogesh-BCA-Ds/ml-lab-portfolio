@@ -21,6 +21,7 @@ if not secret_key:
 
 app.config.update(
     SECRET_KEY=secret_key,
+    MAX_CONTENT_LENGTH=55 * 1024 * 1024,
 
     ADMIN_USERNAME=os.getenv("ADMIN_USERNAME"),
     ADMIN_PASSWORD_HASH=os.getenv("ADMIN_PASSWORD_HASH"),
