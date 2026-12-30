@@ -1,14 +1,25 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { getPublishedProjects } from "../data/projectStore";
 
-
-  export default function Projects() {
+export default function Projects() {
   const [filter, setFilter] = useState("All");
-  const [projects] = useState(() => getPublishedProjects());
-  const visibleProjects = filter === "All"
-    ? projects
-    : projects.filter((project) => project.category === filter);
+  const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getPublishedProjects()
+      .then((items) => { if (active) setProjects(items); })
+      .catch((loadError) => { if (active) setError(loadError.message || "Unable to load projects."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const visibleProjects = useMemo(() => (
+    filter === "All" ? projects : projects.filter((project) => project.category === filter)
+  ), [filter, projects]);
 
   return (
     <main className="inner-page">
@@ -20,19 +31,15 @@ import { getPublishedProjects } from "../data/projectStore";
 
       <div className="filter-bar" aria-label="Filter projects by category">
         {["All", "Regression", "Classification", "Clustering"].map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={filter === item ? "filter active" : "filter"}
-            onClick={() => setFilter(item)}
-            aria-pressed={filter === item}
-          >
-            {item}
-          </button>
+          <button key={item} type="button" className={filter === item ? "filter active" : "filter"}
+            onClick={() => setFilter(item)} aria-pressed={filter === item}>{item}</button>
         ))}
       </div>
 
-      <div className="projects-grid">
+      {loading && <p className="projects-empty">Loading published projects...</p>}
+      {error && <p className="projects-empty" role="alert">{error}</p>}
+
+      {!loading && !error && <div className="projects-grid">
         {visibleProjects.map((project, index) => (
           <article className="project-card" key={project.slug}>
             <div className="project-preview">
@@ -42,13 +49,12 @@ import { getPublishedProjects } from "../data/projectStore";
               <span className="project-category">{project.category}</span>
               <span className="project-preview-index">EXPERIMENT / {String(index + 1).padStart(2, "0")}</span>
             </div>
-
             <div className="project-body">
               <h2>{project.title}</h2>
               <p>{project.description}</p>
               <div className="project-meta">
-                <span><b>Dataset</b>{project.dataset}</span>
-                <span><b>Algorithms</b>{project.algorithms.join(", ")}</span>
+                <span><b>Dataset</b>{project.dataset || "Not specified"}</span>
+                <span><b>Algorithms</b>{(project.algorithms || []).join(", ") || "Not specified"}</span>
               </div>
               <div className="project-result">
                 <span className="project-status">{project.status}</span>
@@ -57,8 +63,8 @@ import { getPublishedProjects } from "../data/projectStore";
             </div>
           </article>
         ))}
-      </div>
-      {visibleProjects.length === 0 && <p className="projects-empty">No projects in this category yet.</p>}
+      </div>}
+      {!loading && !error && visibleProjects.length === 0 && <p className="projects-empty">No published projects in this category yet.</p>}
     </main>
   );
 }

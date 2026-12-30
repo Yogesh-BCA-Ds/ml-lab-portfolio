@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAdminAuth } from "../context/AdminAuthContext";
-import { projects as initialProjects } from "../data/projects";
-
-const STORAGE_KEY = "ml_lab_admin_projects_v1";
+import {
+  createProject,
+  getAdminProjects,
+  removeProject,
+  updateProject,
+} from "../api/projects";
 
 const emptyForm = {
   title: "",
@@ -17,6 +20,7 @@ const emptyForm = {
   workflow: "",
   evaluation: "",
   notebookGithub: "",
+  notebookHtml: "",
   sourceUrl: "",
   status: "Draft",
 };
@@ -59,23 +63,6 @@ function projectToForm(project) {
   };
 }
 
-function loadProjects() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    const data = saved ? JSON.parse(saved) : initialProjects;
-
-    return data.map((project) => ({
-      ...project,
-      status: project.status === "Published" ? "Published" : "Draft",
-    }));
-  } catch {
-    return initialProjects.map((project) => ({
-      ...project,
-      status: "Draft",
-    }));
-  }
-}
-
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const { logout } = useAdminAuth();
@@ -83,7 +70,9 @@ export default function AdminDashboard() {
       await logout();
       navigate("/admin/login", { replace: true });
       }
-  const [projectList, setProjectList] = useState(loadProjects);
+  const [projectList, setProjectList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [editingSlug, setEditingSlug] = useState(null);
   const [showForm, setShowForm] = useState(false);
@@ -96,12 +85,22 @@ export default function AdminDashboard() {
   const [visualizationFiles, setVisualizationFiles] = useState([]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(projectList));
-    } catch {
-      setError("Could not save changes in browser storage.");
+    let active = true;
+
+    async function load() {
+      try {
+        const projects = await getAdminProjects();
+        if (active) setProjectList(projects);
+      } catch (loadError) {
+        if (active) setError(loadError.message || "Unable to load projects.");
+      } finally {
+        if (active) setLoading(false);
+      }
     }
-  }, [projectList]);
+
+    load();
+    return () => { active = false; };
+  }, []);
 
   const filteredProjects = useMemo(() => {
     return projectList.filter((project) => {
@@ -149,7 +148,7 @@ export default function AdminDashboard() {
     setForm((current) => ({ ...current, [name]: value }));
   }
 
-  function saveProject(event) {
+  async function saveProject(event) {
     event.preventDefault();
     setError("");
     setMessage("");
@@ -159,8 +158,7 @@ export default function AdminDashboard() {
       return;
     }
 
-    const slug = makeSlug(form.slug || form.title);
-
+    const slug = editingSlug || makeSlug(form.slug || form.title);
     if (!slug) {
       setError("Please enter a valid project title or slug.");
       return;
@@ -169,16 +167,12 @@ export default function AdminDashboard() {
     const duplicate = projectList.some(
       (project) => project.slug === slug && project.slug !== editingSlug
     );
-
     if (duplicate) {
       setError("This project URL slug is already in use.");
       return;
     }
 
-    const existing = projectList.find(
-      (project) => project.slug === editingSlug
-    );
-
+    const existing = projectList.find((project) => project.slug === editingSlug);
     const updatedProject = {
       ...existing,
       slug,
@@ -192,69 +186,77 @@ export default function AdminDashboard() {
       workflow: toList(form.workflow),
       evaluation: toList(form.evaluation),
       status: form.status,
-      notebook: existing?.notebook
-  ? {
-      ...existing.notebook,
-      title: form.title.trim(),
-      description: form.description.trim(),
-      githubUrl: form.notebookGithub.trim(),
-    }
-  : form.notebookGithub.trim()
-    ? {
+      notebook: existing?.notebook || (form.notebookGithub.trim() || form.notebookHtml.trim()
+        ? {
+            title: form.title.trim(),
+            description: form.description.trim(),
+            githubUrl: form.notebookGithub.trim(),
+            htmlUrl: form.notebookHtml.trim(),
+          }
+        : null),
+      sourceUrl: form.sourceUrl.trim(),
+      visualizations: existing?.visualizations || [],
+    };
+
+    if (existing?.notebook) {
+      updatedProject.notebook = {
+        ...existing.notebook,
         title: form.title.trim(),
         description: form.description.trim(),
         githubUrl: form.notebookGithub.trim(),
+        htmlUrl: form.notebookHtml.trim() || existing.notebook.htmlUrl || "",
+      };
+    }
+
+    setSaving(true);
+    try {
+      if (editingSlug) {
+        await updateProject(editingSlug, updatedProject);
+        setMessage("Project updated successfully.");
+      } else {
+        await createProject(updatedProject);
+        setMessage("Project created successfully.");
       }
-    : null,
 
-visualizations: existing?.visualizations || [],
-    };
-
-    if (editingSlug) {
-      setProjectList((current) =>
-        current.map((project) =>
-          project.slug === editingSlug ? updatedProject : project
-        )
-      );
-      setMessage("Project updated in this browser.");
-    } else {
-      setProjectList((current) => [updatedProject, ...current]);
-      setMessage("Project added in this browser.");
+      setProjectList(await getAdminProjects());
+      setShowForm(false);
+      setEditingSlug(null);
+      setForm(emptyForm);
+      setNotebookFile(null);
+      setVisualizationFiles([]);
+    } catch (saveError) {
+      setError(saveError.message || "Could not save the project.");
+    } finally {
+      setSaving(false);
     }
-
-    setShowForm(false);
-    setEditingSlug(null);
-    setForm(emptyForm);
   }
 
-  function deleteProject(slug) {
+  async function deleteProject(slug) {
     const project = projectList.find((item) => item.slug === slug);
+    if (!window.confirm(`Delete "${project?.title}" permanently?`)) return;
 
-    if (!window.confirm(`Delete "${project?.title}" from this browser?`)) {
-      return;
+    setError("");
+    setMessage("");
+    try {
+      await removeProject(slug);
+      setProjectList(await getAdminProjects());
+      setMessage("Project deleted successfully.");
+    } catch (deleteError) {
+      setError(deleteError.message || "Could not delete the project.");
     }
-
-    setProjectList((current) =>
-      current.filter((item) => item.slug !== slug)
-    );
-    setMessage("Project deleted from this browser.");
   }
 
-  function changeStatus(project) {
-    const nextStatus =
-      project.status === "Published" ? "Draft" : "Published";
-
-    setProjectList((current) =>
-      current.map((item) =>
-        item.slug === project.slug
-          ? { ...item, status: nextStatus }
-          : item
-      )
-    );
-
-    setMessage(
-      `Status changed to ${nextStatus}. This is only a local preview change.`
-    );
+  async function changeStatus(project) {
+    const nextStatus = project.status === "Published" ? "Draft" : "Published";
+    setError("");
+    setMessage("");
+    try {
+      await updateProject(project.slug, { ...project, status: nextStatus });
+      setProjectList(await getAdminProjects());
+      setMessage(`Project ${nextStatus === "Published" ? "published" : "unpublished"} successfully.`);
+    } catch (statusError) {
+      setError(statusError.message || "Could not update project status.");
+    }
   }
 
   return (
@@ -283,7 +285,7 @@ visualizations: existing?.visualizations || [],
 
         <div className="admin-sidebar-bottom">
           <span className="admin-online-dot" />
-          Local preview mode
+          API connected
           <button type="button" className="admin-side-link" onClick={handleLogout}> Sign out </button>
           <Link to="/">View public site ↗</Link>
         </div>
@@ -295,30 +297,26 @@ visualizations: existing?.visualizations || [],
             <span className="admin-breadcrumb">ML LAB / ADMINISTRATION</span>
             <h1>Dashboard</h1>
           </div>
-          <span className="admin-preview-label">PREVIEW MODE</span>
+          <span className="admin-preview-label">FLASK API</span>
         </header>
 
-        <div className="admin-preview-warning">
-          <strong>Preview only:</strong> Changes are saved in this browser.
-          They do not update the public website or database yet. Secure
-          publishing will be connected in Step 7.
-        </div>
+        <div className="admin-preview-warning">Project changes are saved through the Flask API. Notebook and image file uploads will be enabled in the storage integration stage.</div>
 
         <section className="admin-stats" id="admin-overview">
           <article className="admin-stat-card">
             <span>Total projects</span>
             <strong>{projectList.length}</strong>
-            <small>In this browser</small>
+            <small>Loaded from API</small>
           </article>
           <article className="admin-stat-card">
             <span>Published status</span>
             <strong>{publishedCount}</strong>
-            <small>Local status only</small>
+            <small>Publicly visible</small>
           </article>
           <article className="admin-stat-card">
             <span>Draft projects</span>
             <strong>{projectList.length - publishedCount}</strong>
-            <small>Not marked published</small>
+            <small>Saved as drafts</small>
           </article>
         </section>
 
@@ -372,6 +370,7 @@ visualizations: existing?.visualizations || [],
                     value={form.slug}
                     onChange={updateField}
                     placeholder="house-price-prediction (optional)"
+                    disabled={Boolean(editingSlug)}
                   />
                 </label>
 
@@ -575,6 +574,16 @@ visualizations: existing?.visualizations || [],
               </label>
 
               <label>
+                Hosted notebook HTML URL (optional)
+                <input
+                  name="notebookHtml"
+                  value={form.notebookHtml}
+                  onChange={updateField}
+                  placeholder="https://.../notebook.html"
+                />
+              </label>
+
+              <label>
                 Project source code URL
                 <input
                   name="sourceUrl"
@@ -588,8 +597,8 @@ visualizations: existing?.visualizations || [],
                 <button type="button" onClick={() => setShowForm(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="admin-primary-button">
-                  {editingSlug ? "Save changes" : "Add project"}
+                <button type="submit" className="admin-primary-button" disabled={saving}>
+                  {saving ? "Saving..." : editingSlug ? "Save changes" : "Add project"}
                 </button>
               </div>
             </form>
@@ -642,7 +651,8 @@ visualizations: existing?.visualizations || [],
           </div>
 
           <div className="admin-project-list">
-            {filteredProjects.map((project) => (
+            {loading && <div className="admin-empty-state"><p>Loading projects from the server...</p></div>}
+            {!loading && filteredProjects.map((project) => (
               <article className="admin-project-row" key={project.slug}>
                 <div className="admin-project-symbol">ML</div>
 
@@ -684,7 +694,7 @@ visualizations: existing?.visualizations || [],
               </article>
             ))}
 
-            {filteredProjects.length === 0 && (
+            {!loading && filteredProjects.length === 0 && (
               <div className="admin-empty-state">
                 <h3>No matching projects</h3>
                 <p>Try another search or add a new project.</p>

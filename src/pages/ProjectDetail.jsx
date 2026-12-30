@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getPublishedProjects } from "../data/projectStore";
 
@@ -109,10 +110,31 @@ function ResultsPanel({ results }) {
 
 export default function ProjectDetail() {
   const { slug } = useParams();
+  const [project, setProject] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const project = getPublishedProjects().find(
-  (item) => item.slug === slug
-);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    getPublishedProjects()
+      .then((items) => {
+        if (active) setProject(items.find((item) => item.slug === slug) || null);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError.message || "Unable to load this project.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [slug]);
+
+  if (loading) {
+    return <main className="inner-page detail-page"><p>Loading project...</p></main>;
+  }
+
+  if (error) {
+    return <main className="inner-page detail-page"><p role="alert">{error}</p><Link className="detail-back-link" to="/projects">← Back to projects</Link></main>;
+  }
 
   if (!project) {
     return (
@@ -195,7 +217,7 @@ export default function ProjectDetail() {
             title="What this experiment explores"
           >
             <ul className="detail-list">
-              {project.objective.map((item) => (
+              {(project.objective || []).map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
@@ -206,7 +228,7 @@ export default function ProjectDetail() {
             title="Approach & workflow"
           >
             <div className="detail-workflow">
-              {project.workflow.map((step, index) => (
+              {(project.workflow || []).map((step, index) => (
                 <div className="workflow-step" key={step}>
                   <span>
                     {String(index + 1).padStart(2, "0")}
@@ -226,7 +248,7 @@ export default function ProjectDetail() {
             </h3>
 
             <div className="detail-tags">
-              {project.algorithms.map((item) => (
+              {(project.algorithms || []).map((item) => (
                 <span key={item}>{item}</span>
               ))}
             </div>
@@ -236,7 +258,7 @@ export default function ProjectDetail() {
             </h3>
 
             <div className="detail-tags muted-tags">
-              {project.evaluation.map((item) => (
+              {(project.evaluation || []).map((item) => (
                 <span key={item}>{item}</span>
               ))}
             </div>
