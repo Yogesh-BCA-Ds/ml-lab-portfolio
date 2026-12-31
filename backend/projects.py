@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 
 import nbformat
+import nbconvert
 from nbconvert import HTMLExporter
 from flask import Blueprint, jsonify, request
 from werkzeug.utils import secure_filename
@@ -229,7 +230,11 @@ def upload_project_files(slug):
             try:
                 node = nbformat.reads(raw.decode("utf-8"), as_version=4)
                 nbformat.validate(node)
-                exporter = HTMLExporter(template_name="basic")
+                template_dir = Path(nbconvert.__file__).resolve().parent / "templates"
+                exporter = HTMLExporter(
+                                template_name="basic",
+                                extra_template_basedirs=[str(template_dir)])
+
                 html_body, _resources = exporter.from_notebook_node(node)
                 html_bytes = html_body.encode("utf-8")
             except Exception as error:
