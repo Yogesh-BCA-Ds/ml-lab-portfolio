@@ -14,96 +14,136 @@ function DetailSection({ number, title, children, className = "" }) {
   );
 }
 
+function formatMetricValue(value) {
+  const number = Number(value);
+  return Number.isFinite(number)
+    ? number.toLocaleString("en-IN", { maximumFractionDigits: 4 })
+    : "—";
+}
+
 function ResultsPanel({ results }) {
   if (!results) return null;
+
+  // Read both the current generic schema and older R² records without migration.
+  const metric = results.primaryMetric || "Test R²";
+  const direction = results.metricDirection || (
+    ["RMSE", "MAE", "MSE", "Davies–Bouldin Index", "Inertia"].includes(metric)
+      ? "lower"
+      : "higher"
+  );
+  const models = (Array.isArray(results.models) ? results.models : [])
+    .map((model) => ({
+      name: model.name || "Unnamed model",
+      score: Number(model.score ?? model.testR2),
+    }))
+    .filter((model) => Number.isFinite(model.score));
+  const bestModel = results.bestModel || "";
+  const hasBestScore = results.bestScore !== null && results.bestScore !== undefined && results.bestScore !== "";
+  const bestScore = hasBestScore && Number.isFinite(Number(results.bestScore))
+    ? Number(results.bestScore)
+    : models.find((model) => model.name === bestModel)?.score;
+  const trainScore = results.trainScore === null || results.trainScore === undefined || results.trainScore === ""
+    ? null
+    : Number(results.trainScore);
+  const datasetRows = results.datasetRows;
+  const datasetColumns = results.datasetColumns;
+  const missingValues = results.missingValues ?? results.missingTotalBedrooms;
+  const summary = results.summary || results.trainTestNote;
+
+  const scores = models.map((model) => model.score);
+  const minimum = scores.length ? Math.min(...scores) : 0;
+  const maximum = scores.length ? Math.max(...scores) : 0;
+  const range = maximum - minimum;
+  const getBarWidth = (score) => {
+    if (range === 0) return 100;
+    const relative = direction === "lower"
+      ? (maximum - score) / range
+      : (score - minimum) / range;
+    return 20 + relative * 80;
+  };
 
   return (
     <DetailSection number="05" title="Experiment results">
       <p className="results-intro">
-        Model comparison using the test-set R² values reported
-        in the notebook. Higher R² indicates that the model
-        explains more variation in the target values.
+        {metric} comparison across {models.length} evaluated {models.length === 1 ? "model" : "models"}.
+        {direction === "lower" ? " Lower values indicate better performance." : " Higher values indicate better performance."}
       </p>
 
       <div className="results-highlight-grid">
-        <article className="result-highlight">
-          <span>BEST TEST R²</span>
-          <strong>{results.bestScore.toFixed(4)}</strong>
-          <small>{results.bestModel}</small>
-        </article>
+        {bestModel && (
+          <article className="result-highlight">
+            <span>BEST MODEL · {metric.toUpperCase()}</span>
+            <strong>{bestScore === undefined ? "—" : formatMetricValue(bestScore)}</strong>
+            <small>{bestModel}</small>
+          </article>
+        )}
 
-        <article className="result-highlight">
-          <span>TRAINING R²</span>
-          <strong>{results.trainScore.toFixed(4)}</strong>
-          <small>Random Forest Regressor</small>
-        </article>
+        {trainScore !== null && Number.isFinite(trainScore) && (
+          <article className="result-highlight">
+            <span>TRAINING · {metric.toUpperCase()}</span>
+            <strong>{formatMetricValue(trainScore)}</strong>
+            <small>Training-set score</small>
+          </article>
+        )}
       </div>
 
-      <div className="result-chart-card">
-        <div className="result-chart-heading">
-          <div>
-            <h3>Model performance comparison</h3>
-            <p>Test-set R² · higher is better</p>
-          </div>
-          <span className="chart-unit">R²</span>
-        </div>
-
-        <div className="result-bars">
-          {results.models.map((model) => (
-            <div className="result-bar-row" key={model.name}>
-              <div className="result-bar-label">
-                <span>{model.name}</span>
-                <strong>{model.testR2.toFixed(4)}</strong>
-              </div>
-
-              <div
-                className="result-bar-track"
-                role="img"
-                aria-label={`${model.name}: test R squared ${model.testR2.toFixed(4)}`}
-              >
-                <div
-                  className={`result-bar-fill ${
-                    model.name === results.bestModel ? "best" : ""
-                  }`}
-                  style={{
-                    width: `${Math.max(
-                      0,
-                      Math.min(100, model.testR2 * 100)
-                    )}%`
-                  }}
-                />
-              </div>
+      {models.length > 0 && (
+        <div className="result-chart-card">
+          <div className="result-chart-heading">
+            <div>
+              <h3>Model performance comparison</h3>
+              <p>{metric} · {direction === "lower" ? "lower is better" : "higher is better"}</p>
             </div>
-          ))}
+            <span className="chart-unit">{metric}</span>
+          </div>
+
+          <div className="result-bars">
+            {models.map((model) => (
+              <div className="result-bar-row" key={model.name}>
+                <div className="result-bar-label">
+                  <span>{model.name}</span>
+                  <strong>{formatMetricValue(model.score)}</strong>
+                </div>
+                <div
+                  className="result-bar-track"
+                  role="img"
+                  aria-label={`${model.name}: ${metric} ${formatMetricValue(model.score)}`}
+                >
+                  <div
+                    className={`result-bar-fill ${model.name === bestModel ? "best" : ""}`}
+                    style={{ width: `${getBarWidth(model.score)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="chart-footnote">
+            Scores are shown as entered from the experiment evaluation. Bar lengths show relative ranking for this metric.
+          </p>
         </div>
+      )}
 
-        <p className="chart-footnote">
-          Values are taken from the experiment notebook.
-          The linear regression value shown is the improved
-          model reported after feature engineering.
-        </p>
-      </div>
-
-      <div className="dataset-facts-grid">
-        <div>
-          <strong>{results.datasetRows.toLocaleString("en-IN")}</strong>
-          <span>Dataset rows</span>
+      {(datasetRows !== null && datasetRows !== undefined ||
+        datasetColumns !== null && datasetColumns !== undefined ||
+        missingValues !== null && missingValues !== undefined) && (
+        <div className="dataset-facts-grid">
+          {datasetRows !== null && datasetRows !== undefined && (
+            <div><strong>{Number(datasetRows).toLocaleString("en-IN")}</strong><span>Dataset rows</span></div>
+          )}
+          {datasetColumns !== null && datasetColumns !== undefined && (
+            <div><strong>{formatMetricValue(datasetColumns)}</strong><span>Dataset columns</span></div>
+          )}
+          {missingValues !== null && missingValues !== undefined && (
+            <div><strong>{formatMetricValue(missingValues)}</strong><span>Initially missing values</span></div>
+          )}
         </div>
+      )}
 
-        <div>
-          <strong>{results.datasetColumns}</strong>
-          <span>Dataset columns</span>
+      {summary && (
+        <div className="detail-honesty-note">
+          <strong>Interpretation:</strong> {summary}
         </div>
-
-        <div>
-          <strong>{results.missingTotalBedrooms}</strong>
-          <span>Initially missing bedroom values</span>
-        </div>
-      </div>
-
-      <div className="detail-honesty-note">
-        <strong>Interpretation:</strong> {results.trainTestNote}
-      </div>
+      )}
     </DetailSection>
   );
 }

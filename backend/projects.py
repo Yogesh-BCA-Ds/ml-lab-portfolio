@@ -1,4 +1,5 @@
 import json
+import math
 import mimetypes
 import os
 import re
@@ -71,9 +72,106 @@ def save_project(project):
     write_projects(projects)
 
 
+HIGHER_IS_BETTER = {
+    "Test R²", "Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC", "Silhouette Score",
+}
+LOWER_IS_BETTER = {
+    "RMSE", "MAE", "MSE", "Davies–Bouldin Index", "Inertia",
+}
+UNIT_INTERVAL_METRICS = {"Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC"}
+
+
+def _is_finite_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
+def validate_results(results):
+    """Validate the current generic comparison schema; leave legacy records readable."""
+    if results is None:
+        return None, None
+    if not isinstance(results, dict):
+        return None, "Results must be an object or null."
+    if results.get("schemaVersion") is None:
+        # Existing published projects use the original R² structure.
+        return results, None
+    if results.get("schemaVersion") != 2:
+        return None, "Unsupported results schema version."
+
+    metric = results.get("primaryMetric")
+    if not isinstance(metric, str) or metric not in HIGHER_IS_BETTER | LOWER_IS_BETTER:
+        return None, "Unsupported primary evaluation metric."
+    direction = "lower" if metric in LOWER_IS_BETTER else "higher"
+    models = results.get("models")
+    if not isinstance(models, list) or len(models) < 2:
+        return None, "At least two model scores are required for comparison."
+
+    clean_models = []
+    seen_names = set()
+    for index, model in enumerate(models, start=1):
+        if not isinstance(model, dict):
+            return None, "Model score {} must be an object.".format(index)
+        name = model.get("name")
+        score = model.get("score")
+        if not isinstance(name, str) or not name.strip():
+            return None, "Model score {} needs a name.".format(index)
+        if not _is_finite_number(score):
+            return None, "Model '{}' needs a finite numeric score.".format(name)
+        normalized_name = name.strip().casefold()
+        if normalized_name in seen_names:
+            return None, "Duplicate model name: {}.".format(name.strip())
+        if metric in UNIT_INTERVAL_METRICS and not 0 <= score <= 1:
+            return None, "{} scores must be between 0 and 1.".format(metric)
+        if metric == "Silhouette Score" and not -1 <= score <= 1:
+            return None, "Silhouette Score must be between -1 and 1."
+        if metric in LOWER_IS_BETTER and score < 0:
+            return None, "{} cannot be negative.".format(metric)
+        seen_names.add(normalized_name)
+        clean_models.append({"name": name.strip(), "score": float(score)})
+
+    best = min(clean_models, key=lambda item: item["score"]) if direction == "lower" else max(clean_models, key=lambda item: item["score"])
+    train_score = results.get("trainScore")
+    if train_score is not None:
+        if not _is_finite_number(train_score):
+            return None, "Training score must be a finite number or null."
+        if metric in UNIT_INTERVAL_METRICS and not 0 <= train_score <= 1:
+            return None, "Training {} must be between 0 and 1.".format(metric)
+        if metric == "Silhouette Score" and not -1 <= train_score <= 1:
+            return None, "Training Silhouette Score must be between -1 and 1."
+        if metric in LOWER_IS_BETTER and train_score < 0:
+            return None, "Training {} cannot be negative.".format(metric)
+
+    clean = {
+        "schemaVersion": 2,
+        "primaryMetric": metric,
+        "metricDirection": direction,
+        "bestModel": best["name"],
+        "bestScore": best["score"],
+        "trainScore": float(train_score) if train_score is not None else None,
+        "models": clean_models,
+        "summary": str(results.get("summary", "")).strip(),
+    }
+    for field in ("datasetRows", "datasetColumns", "missingValues"):
+        value = results.get(field)
+        if value is None:
+            clean[field] = None
+        elif isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return None, "{} must be a non-negative whole number or null.".format(field)
+        else:
+            clean[field] = value
+    return clean, None
+
+
 def validate_project(data):
     if not isinstance(data, dict):
         return None, "Project data must be an object."
+    validated_results, results_error = validate_results(data.get("results"))
+    if results_error:
+        return None, results_error
     title = data.get("title")
     if not isinstance(title, str) or not title.strip():
         return None, "Project title is required."
@@ -86,6 +184,14 @@ def validate_project(data):
     category = data.get("category", "Regression")
     if category not in ALLOWED_CATEGORIES:
         return None, "Invalid project category."
+    if validated_results and validated_results.get("schemaVersion") == 2:
+        category_metrics = {
+            "Regression": {"Test R²", "RMSE", "MAE", "MSE"},
+            "Classification": {"Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC"},
+            "Clustering": {"Silhouette Score", "Davies–Bouldin Index", "Inertia"},
+        }
+        if validated_results["primaryMetric"] not in category_metrics[category]:
+            return None, "The selected evaluation metric does not match the project category."
     status = data.get("status", "Draft")
     if status not in {"Draft", "Published"}:
         return None, "Status must be Draft or Published."
@@ -105,6 +211,7 @@ def validate_project(data):
         "objective": data.get("objective", []),
         "workflow": data.get("workflow", []),
         "evaluation": data.get("evaluation", []),
+        "results": validated_results,
     }, None
 
 
