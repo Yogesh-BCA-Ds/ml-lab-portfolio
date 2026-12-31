@@ -229,7 +229,8 @@ def upload_project_files(slug):
             try:
                 node = nbformat.reads(raw.decode("utf-8"), as_version=4)
                 nbformat.validate(node)
-                html_body, _resources = HTMLExporter(template_name="lab").from_notebook_node(node)
+                exporter = HTMLExporter(template_name="basic")
+                html_body, _resources = exporter.from_notebook_node(node)
                 html_bytes = html_body.encode("utf-8")
             except Exception as error:
                 return jsonify({"success": False, "message": "Notebook validation/conversion failed: " + str(error)}), 400
