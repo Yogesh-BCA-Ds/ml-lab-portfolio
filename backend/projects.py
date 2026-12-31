@@ -242,7 +242,7 @@ def upload_project_files(slug):
                 exporter = HTMLExporter(
                     template_name="basic",
                     extra_template_basedirs=[str(NOTEBOOK_TEMPLATE_DIR)],
-                )
+                    extra_template_paths=[str(NOTEBOOK_TEMPLATE_DIR)],)
 
                 html_body, _resources = exporter.from_notebook_node(node)
                 html_bytes = html_body.encode("utf-8")
