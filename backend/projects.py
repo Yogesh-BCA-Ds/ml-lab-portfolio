@@ -7,7 +7,6 @@ import uuid
 from pathlib import Path
 
 import nbformat
-import nbconvert
 from nbconvert import HTMLExporter
 from flask import Blueprint, jsonify, request
 from werkzeug.utils import secure_filename
@@ -230,26 +229,29 @@ def upload_project_files(slug):
             raw = notebook_file.read(MAX_NOTEBOOK_BYTES + 1)
             if len(raw) > MAX_NOTEBOOK_BYTES:
                 return jsonify({"success": False, "message": "Notebook exceeds the 20 MB limit."}), 413
+
             try:
                 node = nbformat.reads(raw.decode("utf-8"), as_version=4)
                 nbformat.validate(node)
-                # Locate nbconvert's actual installed template directory.
-                template_base_dirs = []
-                for parent in Path(nbconvert.__file__).resolve().parents:
-                    candidate = (parent / "share" / "jupyter" / "nbconvert" / "templates")
 
-                if (candidate / "basic").is_dir():
-                    template_base_dirs.append(str(candidate))
+                # Verify that the bundled nbconvert templates exist.
+                if not (NOTEBOOK_TEMPLATE_DIR / "basic" / "index.html.j2").is_file():
+                    raise RuntimeError(f"Bundled nbconvert basic template is missing: {NOTEBOOK_TEMPLATE_DIR}")
 
-                if not template_base_dirs:
-                    raise RuntimeError("nbconvert templates are missing from the deployed environment.")
-                exporter = HTMLExporter(template_name="basic",
-                           extra_template_basedirs=[str(NOTEBOOK_TEMPLATE_DIR)],)
+                # Convert notebook to HTML using the bundled templates.
+                exporter = HTMLExporter(
+                    template_name="basic",
+                    extra_template_basedirs=[str(NOTEBOOK_TEMPLATE_DIR)],
+                )
 
                 html_body, _resources = exporter.from_notebook_node(node)
                 html_bytes = html_body.encode("utf-8")
+
             except Exception as error:
-                return jsonify({"success": False, "message": "Notebook validation/conversion failed: " + str(error)}), 400
+                return jsonify({
+                        "success": False,
+                        "message": "Notebook validation/conversion failed: " + str(error)}), 400
+
             token = uuid.uuid4().hex
             stem = Path(original_name).stem[:80] or "notebook"
             base = "{}/notebooks/{}-{}".format(slug, token, stem)
