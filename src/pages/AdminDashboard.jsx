@@ -311,7 +311,10 @@ export default function AdminDashboard() {
           <span className="admin-preview-label">FLASK API</span>
         </header>
 
-        <div className="admin-preview-warning">Projects, notebook conversion and visualization uploads are handled by the Flask API. Files are currently stored locally; Cloudflare R2 will replace local storage during deployment.</div>
+        <div className="admin-preview-warning">
+  Project management and file uploads are handled by the Flask API.
+  File storage is configured through Neon Object Storage.
+</div>
 
         <section className="admin-stats" id="admin-overview">
           <article className="admin-stat-card">

@@ -230,11 +230,18 @@ def upload_project_files(slug):
             try:
                 node = nbformat.reads(raw.decode("utf-8"), as_version=4)
                 nbformat.validate(node)
-                template_dir = Path(nbconvert.__file__).resolve().parent / "templates"
-                exporter = HTMLExporter(
-                                template_name="basic",
-                                extra_template_basedirs=[str(template_dir)])
+                # Locate nbconvert's actual installed template directory.
+                template_base_dirs = []
+                for parent in Path(nbconvert.__file__).resolve().parents:
+                    candidate = (parent / "share" / "jupyter" / "nbconvert" / "templates")
 
+                if (candidate / "basic").is_dir():
+                    template_base_dirs.append(str(candidate))
+
+                if not template_base_dirs:
+                    raise RuntimeError("nbconvert templates are missing from the deployed environment.")
+
+                exporter = HTMLExporter(template_name="basic",extra_template_basedirs=template_base_dirs)
                 html_body, _resources = exporter.from_notebook_node(node)
                 html_bytes = html_body.encode("utf-8")
             except Exception as error:
