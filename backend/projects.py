@@ -18,6 +18,9 @@ import object_storage
 
 projects_api = Blueprint("projects_api", __name__)
 BACKEND_DIR = Path(__file__).resolve().parent
+NOTEBOOK_TEMPLATE_DIR = (
+    BACKEND_DIR / "jupyter_data" / "nbconvert" / "templates"
+)
 DATA_FILE = BACKEND_DIR / "data" / "projects.json"
 UPLOAD_DIR = BACKEND_DIR / "uploads"
 MAX_NOTEBOOK_BYTES = 20 * 1024 * 1024
@@ -240,8 +243,9 @@ def upload_project_files(slug):
 
                 if not template_base_dirs:
                     raise RuntimeError("nbconvert templates are missing from the deployed environment.")
+                exporter = HTMLExporter(template_name="basic",
+                           extra_template_basedirs=[str(NOTEBOOK_TEMPLATE_DIR)],)
 
-                exporter = HTMLExporter(template_name="basic",extra_template_basedirs=template_base_dirs)
                 html_body, _resources = exporter.from_notebook_node(node)
                 html_bytes = html_body.encode("utf-8")
             except Exception as error:
