@@ -1946,6 +1946,13 @@
   letter-spacing: -1px;
 }
 
+.result-highlight .best-model-name {
+  font-size: clamp(18px, 2.5vw, 24px);
+  line-height: 1.25;
+  letter-spacing: -0.4px;
+  overflow-wrap: anywhere;
+}
+
 .result-highlight small {
   color: var(--muted);
   font-size: 11px;
@@ -2989,18 +2996,4 @@
   padding: 12px 14px;
   font-size: 0.9rem;
   color: var(--text-muted, inherit);
-}
-
-.admin-results-help {
-  margin: -5px 0 2px;
-  color: var(--admin-muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.admin-project-form label small {
-  color: var(--admin-muted);
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.5;
 }

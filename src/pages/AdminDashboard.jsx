@@ -23,6 +23,7 @@ const emptyForm = {
   notebookGithub: "",
   notebookHtml: "",
   sourceUrl: "",
+  resultsBestModel: "",
   resultsPrimaryMetric: "Test R²",
   resultsTrainScore: "",
   resultsDatasetRows: "",
@@ -68,109 +69,17 @@ function projectToForm(project) {
     notebookGithub: project.notebook?.githubUrl || "",
     sourceUrl: project.sourceUrl || "",
     status: project.status === "Published" ? "Published" : "Draft",
+    resultsBestModel: project.results?.bestModel || "",
     resultsPrimaryMetric: project.results?.primaryMetric || "Test R²",
     resultsTrainScore: project.results?.trainScore ?? "",
     resultsDatasetRows: project.results?.datasetRows ?? "",
     resultsDatasetColumns: project.results?.datasetColumns ?? "",
-    resultsMissingValues: project.results?.missingValues ?? project.results?.missingTotalBedrooms ?? "",
+    resultsMissingValues: project.results?.missingTotalBedrooms ?? "",
     resultsModels: (project.results?.models || [])
-      .map((model) => `${model.name} | ${model.score ?? model.testR2 ?? ""}`)
+      .map((model) => `${model.name} | ${model.testR2}`)
       .join("\n"),
-    resultsSummary: project.results?.summary || project.results?.trainTestNote || "",
+    resultsSummary: project.results?.trainTestNote || "",
   };
-}
-
-const LOWER_IS_BETTER = new Set([
-  "RMSE", "MAE", "MSE", "Root Mean Squared Error", "Mean Absolute Error",
-  "Mean Squared Error", "Davies–Bouldin Index", "Inertia",
-]);
-
-const UNIT_INTERVAL_METRICS = new Set([
-  "Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC",
-]);
-
-const CATEGORY_METRICS = {
-  Regression: ["Test R²", "RMSE", "MAE", "MSE"],
-  Classification: ["Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC"],
-  Clustering: ["Silhouette Score", "Davies–Bouldin Index", "Inertia"],
-};
-
-function getMetricDirection(metric) {
-  return LOWER_IS_BETTER.has(metric) ? "lower" : "higher";
-}
-
-function parseModelScores(value, metric) {
-  const rows = value.split("\n").map((line) => line.trim()).filter(Boolean);
-  const models = [];
-  const seen = new Set();
-
-  for (const [index, line] of rows.entries()) {
-    const separator = line.lastIndexOf("|");
-    if (separator < 1) {
-      throw new Error(`Line ${index + 1}: use Model name | score.`);
-    }
-
-    const name = line.slice(0, separator).trim();
-    const rawScore = line.slice(separator + 1).trim();
-    const score = Number(rawScore);
-    const normalizedName = name.toLocaleLowerCase();
-
-    if (!name || !rawScore || !Number.isFinite(score)) {
-      throw new Error(`Line ${index + 1}: enter a model name and a valid numeric score.`);
-    }
-    if (seen.has(normalizedName)) {
-      throw new Error(`Duplicate model name: ${name}.`);
-    }
-    if (UNIT_INTERVAL_METRICS.has(metric) && (score < 0 || score > 1)) {
-      throw new Error(`${metric} scores must be between 0 and 1. Use decimals, for example 0.92.`);
-    }
-    if (["RMSE", "MAE", "MSE", "Root Mean Squared Error", "Mean Absolute Error", "Mean Squared Error", "Davies–Bouldin Index", "Inertia"].includes(metric) && score < 0) {
-      throw new Error(`${metric} cannot be negative.`);
-    }
-    if (metric === "Silhouette Score" && (score < -1 || score > 1)) {
-      throw new Error("Silhouette Score must be between -1 and 1.");
-    }
-
-    seen.add(normalizedName);
-    models.push({ name, score });
-  }
-
-  return models;
-}
-
-function getBestModel(models, direction) {
-  if (!models.length) return null;
-  return models.reduce((best, model) => {
-    if (!best) return model;
-    return direction === "lower"
-      ? (model.score < best.score ? model : best)
-      : (model.score > best.score ? model : best);
-  }, null);
-}
-
-function optionalNonNegativeNumber(value, label, integer = false) {
-  if (value === "") return null;
-  const number = Number(value);
-  if (!Number.isFinite(number) || number < 0 || (integer && !Number.isSafeInteger(number))) {
-    throw new Error(`${label} must be a ${integer ? "non-negative whole number" : "non-negative number"}.`);
-  }
-  return number;
-}
-
-function optionalMetricScore(value, metric) {
-  if (value === "") return null;
-  const score = Number(value);
-  if (!Number.isFinite(score)) throw new Error("Training score must be a valid number.");
-  if (UNIT_INTERVAL_METRICS.has(metric) && (score < 0 || score > 1)) {
-    throw new Error(`${metric} training score must be between 0 and 1.`);
-  }
-  if (metric === "Silhouette Score" && (score < -1 || score > 1)) {
-    throw new Error("Silhouette Score must be between -1 and 1.");
-  }
-  if (LOWER_IS_BETTER.has(metric) && score < 0) {
-    throw new Error(`${metric} training score cannot be negative.`);
-  }
-  return score;
 }
 
 export default function AdminDashboard() {
@@ -255,13 +164,7 @@ export default function AdminDashboard() {
 
   function updateField(event) {
     const { name, value } = event.target;
-    setForm((current) => ({
-      ...current,
-      [name]: value,
-      ...(name === "category"
-        ? { resultsPrimaryMetric: CATEGORY_METRICS[value]?.[0] || "Test R²" }
-        : {}),
-    }));
+    setForm((current) => ({ ...current, [name]: value }));
   }
 
   async function saveProject(event) {
@@ -289,71 +192,64 @@ export default function AdminDashboard() {
     }
 
     const existing = projectList.find((project) => project.slug === editingSlug);
-    let updatedProject;
-    try {
-      updatedProject = {
-        ...existing,
-        slug,
-        title: form.title.trim(),
-        category: form.category,
-        description: form.description.trim(),
-        dataset: form.dataset.trim(),
-        algorithms: toList(form.algorithms),
-        problem: form.problem.trim(),
-        objective: toList(form.objective),
-        workflow: toList(form.workflow),
-        evaluation: toList(form.evaluation),
-        status: form.status,
-        notebook: existing?.notebook || (form.notebookGithub.trim() || form.notebookHtml.trim()
-          ? {
-              title: form.title.trim(),
-              description: form.description.trim(),
-              githubUrl: form.notebookGithub.trim(),
-              htmlUrl: form.notebookHtml.trim(),
-            }
-          : null),
-        sourceUrl: form.sourceUrl.trim(),
-        visualizations: existing?.visualizations || [],
-        results: (() => {
-          const hasResultsInput = Boolean(
-            form.resultsModels.trim() || form.resultsTrainScore !== "" ||
-            form.resultsDatasetRows !== "" || form.resultsDatasetColumns !== "" ||
-            form.resultsMissingValues !== "" || form.resultsSummary.trim()
-          );
-          if (!hasResultsInput) return null;
-
-          const metric = form.resultsPrimaryMetric.trim();
-          if (!metric) throw new Error("Choose the primary evaluation metric.");
-          if (!CATEGORY_METRICS[form.category]?.includes(metric)) {
-            throw new Error(`Choose an evaluation metric that belongs to ${form.category}.`);
+    const updatedProject = {
+      ...existing,
+      slug,
+      title: form.title.trim(),
+      category: form.category,
+      description: form.description.trim(),
+      dataset: form.dataset.trim(),
+      algorithms: toList(form.algorithms),
+      problem: form.problem.trim(),
+      objective: toList(form.objective),
+      workflow: toList(form.workflow),
+      evaluation: toList(form.evaluation),
+      status: form.status,
+      notebook: existing?.notebook || (form.notebookGithub.trim() || form.notebookHtml.trim()
+        ? {
+            title: form.title.trim(),
+            description: form.description.trim(),
+            githubUrl: form.notebookGithub.trim(),
+            htmlUrl: form.notebookHtml.trim(),
           }
-          const models = parseModelScores(form.resultsModels, metric);
-          if (models.length < 2) {
-            throw new Error("Enter at least two models to create a meaningful comparison.");
-          }
-          const direction = getMetricDirection(metric);
-          const bestModel = getBestModel(models, direction);
-          const trainScore = optionalMetricScore(form.resultsTrainScore, metric);
+        : null),
+      sourceUrl: form.sourceUrl.trim(),
+      visualizations: existing?.visualizations || [],
+            results: form.resultsBestModel.trim()
+        ? (() => {
+            const models = form.resultsModels
+              .split("\n")
+              .map((line) => {
+                const separator = line.lastIndexOf("|");
+                if (separator === -1) return null;
 
-          return {
-            schemaVersion: 2,
-            primaryMetric: metric,
-            metricDirection: direction,
-            bestModel: bestModel.name,
-            bestScore: bestModel.score,
-            trainScore,
-            datasetRows: optionalNonNegativeNumber(form.resultsDatasetRows, "Dataset rows", true),
-            datasetColumns: optionalNonNegativeNumber(form.resultsDatasetColumns, "Dataset columns", true),
-            missingValues: optionalNonNegativeNumber(form.resultsMissingValues, "Missing values", true),
-            models,
-            summary: form.resultsSummary.trim(),
-          };
-        })(),
-      };
-    } catch (validationError) {
-      setError(validationError.message || "Please check the experiment results.");
-      return;
-    }
+                const name = line.slice(0, separator).trim();
+                const score = Number(line.slice(separator + 1).trim());
+
+                if (!name || !Number.isFinite(score)) return null;
+
+                return { name, testR2: score };
+              })
+              .filter(Boolean);
+
+            const bestModel = models.find(
+              (model) => model.name === form.resultsBestModel.trim()
+            );
+
+            return {
+              bestModel: form.resultsBestModel.trim(),
+              bestScore: bestModel?.testR2 ?? 0,
+              primaryMetric: form.resultsPrimaryMetric.trim(),
+              trainScore: Number(form.resultsTrainScore) || 0,
+              datasetRows: Number(form.resultsDatasetRows) || 0,
+              datasetColumns: Number(form.resultsDatasetColumns) || 0,
+              missingTotalBedrooms: Number(form.resultsMissingValues) || 0,
+              models,
+              trainTestNote: form.resultsSummary.trim(),
+            };
+          })()
+        : null,
+    };
 
     if (existing?.notebook) {
       updatedProject.notebook = {
@@ -646,79 +542,96 @@ export default function AdminDashboard() {
                 />
               </label>
 
-              <div className="admin-form-divider">
-                Experiment results and model comparison
-              </div>
 
-              <p className="admin-results-help">
-                Enter the same evaluation metric for every model. The best model is calculated automatically
-                using the correct direction (higher or lower is better).
-              </p>
+	            <div className="admin-form-divider">
+  Experiment results
+</div>
 
-              <label>
-                Primary evaluation metric
-                <select
-                  name="resultsPrimaryMetric"
-                  value={form.resultsPrimaryMetric}
-                  onChange={updateField}
-                >
-                  {(CATEGORY_METRICS[form.category] || CATEGORY_METRICS.Regression).map((metric) => (
-                    <option key={metric} value={metric}>
-                      {metric} ({getMetricDirection(metric) === "lower" ? "lower" : "higher"} is better)
-                    </option>
-                  ))}
-                </select>
-              </label>
+<label>
+  Best performing model
+  <input
+    name="resultsBestModel"
+    value={form.resultsBestModel}
+    onChange={updateField}
+    placeholder="Random Forest Regressor"
+  />
+</label>
 
-              <label>
-                Models and their scores (one per line)
-                <textarea
-                  name="resultsModels"
-                  value={form.resultsModels}
-                  onChange={updateField}
-                  rows="6"
-                  placeholder={"Linear Regression | 0.75\nRandom Forest Regressor | 0.82\nGradient Boosting | 0.84"}
-                />
-                <small>Format: Model name | score. Use the same metric and test split for every model.</small>
-              </label>
+<label>
+  Primary evaluation metric
+  <input
+    name="resultsPrimaryMetric"
+    value={form.resultsPrimaryMetric}
+    onChange={updateField}
+    placeholder="Test R²"
+  />
+</label>
 
-              <div className="admin-form-grid">
-                <label>
-                  Training score (optional, same metric)
-                  <input
-                    type="number"
-                    step="any"
-                    name="resultsTrainScore"
-                    value={form.resultsTrainScore}
-                    onChange={updateField}
-                    placeholder="Leave blank if not applicable"
-                  />
-                </label>
-                <label>
-                  Dataset rows (optional)
-                  <input type="number" min="0" step="1" name="resultsDatasetRows" value={form.resultsDatasetRows} onChange={updateField} />
-                </label>
-                <label>
-                  Dataset columns (optional)
-                  <input type="number" min="0" step="1" name="resultsDatasetColumns" value={form.resultsDatasetColumns} onChange={updateField} />
-                </label>
-                <label>
-                  Missing values (optional)
-                  <input type="number" min="0" step="1" name="resultsMissingValues" value={form.resultsMissingValues} onChange={updateField} />
-                </label>
-              </div>
+<label>
+  Models and their scores (one per line)
+  <textarea
+    name="resultsModels"
+    value={form.resultsModels}
+    onChange={updateField}
+    rows="6"
+    placeholder={"Linear Regression | 0.75\nRandom Forest Regressor | 0.82\nGradient Boosting | 0.84"}
+  />
+  <small>Format: Model name | Score</small>
+</label>
 
-              <label>
-                Comparison interpretation (optional)
-                <textarea
-                  name="resultsSummary"
-                  value={form.resultsSummary}
-                  onChange={updateField}
-                  rows="3"
-                  placeholder="Summarise the comparison, the winning model, and any important observations."
-                />
-              </label>
+<div className="admin-form-grid">
+  <label>
+    Training score
+    <input
+      type="number"
+      step="any"
+      name="resultsTrainScore"
+      value={form.resultsTrainScore}
+      onChange={updateField}
+    />
+  </label>
 
+  <label>
+    Dataset rows
+    <input
+      type="number"
+      name="resultsDatasetRows"
+      value={form.resultsDatasetRows}
+      onChange={updateField}
+    />
+  </label>
+
+  <label>
+    Dataset columns
+    <input
+      type="number"
+      name="resultsDatasetColumns"
+      value={form.resultsDatasetColumns}
+      onChange={updateField}
+    />
+  </label>
+
+  <label>
+    Initially missing values
+    <input
+      type="number"
+      name="resultsMissingValues"
+      value={form.resultsMissingValues}
+      onChange={updateField}
+    />
+  </label>
+</div>
+
+<label>
+  Results interpretation / comparison summary
+  <textarea
+    name="resultsSummary"
+    value={form.resultsSummary}
+    onChange={updateField}
+    rows="3"
+    placeholder="Explain which model performed best and what the comparison shows."
+  />
+</label>
               <div className="admin-form-divider">
                   Notebook and visualizations
               </div>

@@ -1,0 +1,12 @@
+ML Lab Portfolio - Manual Best Performing Model field
+
+Files changed:
+- src/pages/AdminDashboard.jsx
+  - Removed the older duplicate results input group. The existing dedicated Experiment results section remains and contains the Best performing model input.
+  - Existing form state and save logic already persist the entered value as results.bestModel.
+- src/pages/ProjectDetail.jsx
+  - Replaced the BEST TEST R² numeric highlight card with BEST PERFORMING MODEL and displays results.bestModel.
+
+No backend or database changes are required. The existing project results JSON already stores bestModel. The comparison chart and training score card are unchanged. Existing records that already have bestModel continue to display it; missing values show "Not specified".
+
+Apply these two files only. Keep the existing backend/projects.py and bundled nbconvert template setup unchanged.
