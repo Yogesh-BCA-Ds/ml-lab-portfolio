@@ -23,6 +23,14 @@ const emptyForm = {
   notebookGithub: "",
   notebookHtml: "",
   sourceUrl: "",
+  resultsBestModel: "",
+  resultsPrimaryMetric: "Test R²",
+  resultsTrainScore: "",
+  resultsDatasetRows: "",
+  resultsDatasetColumns: "",
+  resultsMissingValues: "",
+  resultsModels: "",
+  resultsSummary: "",
   status: "Draft",
 };
 
@@ -61,6 +69,16 @@ function projectToForm(project) {
     notebookGithub: project.notebook?.githubUrl || "",
     sourceUrl: project.sourceUrl || "",
     status: project.status === "Published" ? "Published" : "Draft",
+    resultsBestModel: project.results?.bestModel || "",
+    resultsPrimaryMetric: project.results?.primaryMetric || "Test R²",
+    resultsTrainScore: project.results?.trainScore ?? "",
+    resultsDatasetRows: project.results?.datasetRows ?? "",
+    resultsDatasetColumns: project.results?.datasetColumns ?? "",
+    resultsMissingValues: project.results?.missingTotalBedrooms ?? "",
+    resultsModels: (project.results?.models || [])
+      .map((model) => `${model.name} | ${model.testR2}`)
+      .join("\n"),
+    resultsSummary: project.results?.trainTestNote || "",
   };
 }
 
@@ -197,6 +215,40 @@ export default function AdminDashboard() {
         : null),
       sourceUrl: form.sourceUrl.trim(),
       visualizations: existing?.visualizations || [],
+            results: form.resultsBestModel.trim()
+        ? (() => {
+            const models = form.resultsModels
+              .split("\n")
+              .map((line) => {
+                const separator = line.lastIndexOf("|");
+                if (separator === -1) return null;
+
+                const name = line.slice(0, separator).trim();
+                const score = Number(line.slice(separator + 1).trim());
+
+                if (!name || !Number.isFinite(score)) return null;
+
+                return { name, testR2: score };
+              })
+              .filter(Boolean);
+
+            const bestModel = models.find(
+              (model) => model.name === form.resultsBestModel.trim()
+            );
+
+            return {
+              bestModel: form.resultsBestModel.trim(),
+              bestScore: bestModel?.testR2 ?? 0,
+              primaryMetric: form.resultsPrimaryMetric.trim(),
+              trainScore: Number(form.resultsTrainScore) || 0,
+              datasetRows: Number(form.resultsDatasetRows) || 0,
+              datasetColumns: Number(form.resultsDatasetColumns) || 0,
+              missingTotalBedrooms: Number(form.resultsMissingValues) || 0,
+              models,
+              trainTestNote: form.resultsSummary.trim(),
+            };
+          })()
+        : null,
     };
 
     if (existing?.notebook) {
@@ -490,7 +542,175 @@ export default function AdminDashboard() {
                 />
               </label>
 
-	      <div className="admin-form-divider">
+              <label>
+                Best Model
+                <input
+                  name="resultsBestModel"
+                  value={form.resultsBestModel}
+                  onChange={updateField}
+                />
+              </label>
+
+              <label>
+                Primary Evaluation Metric
+                <select
+                  name="resultsPrimaryMetric"
+                  value={form.resultsPrimaryMetric}
+                  onChange={updateField}
+                >
+                  <option value="Test R²">Test R²</option>
+                  <option value="Test Accuracy">Test Accuracy</option>
+                  <option value="Test Precision">Test Precision</option>
+                  <option value="Test Recall">Test Recall</option>
+                </select>
+              </label>
+
+              <label>
+                Training Score
+                <input
+                  name="resultsTrainScore"
+                  value={form.resultsTrainScore}
+                  onChange={updateField}
+                />
+              </label>
+
+              <label>
+                Dataset Rows
+                <input
+                  name="resultsDatasetRows"
+                  value={form.resultsDatasetRows}
+                  onChange={updateField}
+                />
+              </label>
+
+              <label>
+                Dataset Columns
+                <input
+                  name="resultsDatasetColumns"
+                  value={form.resultsDatasetColumns}
+                  onChange={updateField}
+                />
+              </label>
+
+              <label>
+                Missing Values
+                <input
+                  name="resultsMissingValues"
+                  value={form.resultsMissingValues}
+                  onChange={updateField}
+                />
+              </label>
+
+              <label>
+                Models (one per line)
+                <textarea
+                  name="resultsModels"
+                  value={form.resultsModels}
+                  onChange={updateField}
+                  rows="4"
+                />
+              </label>
+
+              <label>
+                Summary
+                <textarea
+                  name="resultsSummary"
+                  value={form.resultsSummary}
+                  onChange={updateField}
+                  rows="4"
+                />
+              </label>
+
+	            <div className="admin-form-divider">
+  Experiment results
+</div>
+
+<label>
+  Best performing model
+  <input
+    name="resultsBestModel"
+    value={form.resultsBestModel}
+    onChange={updateField}
+    placeholder="Random Forest Regressor"
+  />
+</label>
+
+<label>
+  Primary evaluation metric
+  <input
+    name="resultsPrimaryMetric"
+    value={form.resultsPrimaryMetric}
+    onChange={updateField}
+    placeholder="Test R²"
+  />
+</label>
+
+<label>
+  Models and their scores (one per line)
+  <textarea
+    name="resultsModels"
+    value={form.resultsModels}
+    onChange={updateField}
+    rows="6"
+    placeholder={"Linear Regression | 0.75\nRandom Forest Regressor | 0.82\nGradient Boosting | 0.84"}
+  />
+  <small>Format: Model name | Score</small>
+</label>
+
+<div className="admin-form-grid">
+  <label>
+    Training score
+    <input
+      type="number"
+      step="any"
+      name="resultsTrainScore"
+      value={form.resultsTrainScore}
+      onChange={updateField}
+    />
+  </label>
+
+  <label>
+    Dataset rows
+    <input
+      type="number"
+      name="resultsDatasetRows"
+      value={form.resultsDatasetRows}
+      onChange={updateField}
+    />
+  </label>
+
+  <label>
+    Dataset columns
+    <input
+      type="number"
+      name="resultsDatasetColumns"
+      value={form.resultsDatasetColumns}
+      onChange={updateField}
+    />
+  </label>
+
+  <label>
+    Initially missing values
+    <input
+      type="number"
+      name="resultsMissingValues"
+      value={form.resultsMissingValues}
+      onChange={updateField}
+    />
+  </label>
+</div>
+
+<label>
+  Results interpretation / comparison summary
+  <textarea
+    name="resultsSummary"
+    value={form.resultsSummary}
+    onChange={updateField}
+    rows="3"
+    placeholder="Explain which model performed best and what the comparison shows."
+  />
+</label>
+              <div className="admin-form-divider">
                   Notebook and visualizations
               </div>
 
