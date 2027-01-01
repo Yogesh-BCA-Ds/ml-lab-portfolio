@@ -16,6 +16,7 @@ import Home from "./pages/Home";
 import Projects from "./pages/Projects";
 import About from "./pages/About";
 import ProjectDetail from "./pages/ProjectDetail";
+import AISummary from "./pages/AISummary";
 import NotebookViewer from "./pages/NotebookViewer";
 import AdminLogin from "./pages/AdminLogin";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -82,6 +83,7 @@ function Layout() {
         {/* Public website */}
         <Route path="/" element={<Home />} />
         <Route path="/projects" element={<Projects />} />
+        <Route path="/ai-summary" element={<AISummary />} />
         <Route path="/projects/:slug" element={<ProjectDetail />} />
         <Route
           path="/projects/:slug/notebook"

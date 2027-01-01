@@ -141,6 +141,12 @@ export default function Home() {
               </div>
             </div>
 
+            <div className="home-visual-ai-action">
+              <Link to="/ai-summary" className="home-ai-link">
+                <span className="home-ai-sparkle" aria-hidden="true">✳</span> Get an AI project summary <span aria-hidden="true">↗</span>
+              </Link>
+            </div>
+
             <div className="home-visual-bottom">
               <span>DATA IN</span>
               <span className="home-visual-dash" />

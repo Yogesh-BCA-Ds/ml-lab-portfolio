@@ -7,6 +7,7 @@ from flask import Flask, jsonify
 
 from auth import admin_auth
 from projects import projects_api
+from ai_summary import ai_summary_api
 import database
 
 # Load the backend's private environment file.
@@ -44,6 +45,7 @@ if os.getenv("DATABASE_URL"):
 # Register administrator authentication routes.
 app.register_blueprint(admin_auth)
 app.register_blueprint(projects_api)
+app.register_blueprint(ai_summary_api)
 
 @app.route("/api/health", methods=["GET"])
 def health():

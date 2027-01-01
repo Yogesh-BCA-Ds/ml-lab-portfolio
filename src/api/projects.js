@@ -72,3 +72,10 @@ export async function uploadProjectFiles(slug, notebookFile, visualizationFiles 
   if (!response.ok) throw new Error(data.message || `Upload failed (${response.status}).`);
   return data;
 }
+
+export function generateProjectSummary(slug) {
+  return apiRequest("/ai/summary", {
+    method: "POST",
+    body: JSON.stringify({ slug }),
+  });
+}

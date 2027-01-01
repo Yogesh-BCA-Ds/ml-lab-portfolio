@@ -12,6 +12,7 @@ export default function Navbar({ dark, setDark }) {
       <nav className="nav-links">
         <NavLink to="/" end>Home</NavLink>
         <NavLink to="/projects">Projects</NavLink>
+        <NavLink to="/ai-summary">AI Summary</NavLink>
         <NavLink to="/about">About</NavLink>
         <NavLink to="/admin/login">Admin</NavLink>
         <a href="mailto:yogeshwanocoder@gmail.com">Contact</a>
