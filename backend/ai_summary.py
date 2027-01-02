@@ -54,7 +54,7 @@ def generate_project_summary():
         if project is None:
             return jsonify({"success": False, "message": "That project is not available in the published projects list."}), 404
 
-        model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+        model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         with genai.Client(api_key=api_key) as client:
             response = client.interactions.create(
                 model=model,
@@ -66,7 +66,7 @@ def generate_project_summary():
                     "Do not mention that you are an AI.\n\n"
                     f"PROJECT DATA:\n{_project_summary_input(project)}"
                 ),
-                generation_config={"temperature": 0.3, "max_output_tokens": 260},
+                generation_config={"thinking_level":"minimal","max_output_tokens": 1024,},
             )
             summary = (response.output_text or "").strip()
         if not summary:
