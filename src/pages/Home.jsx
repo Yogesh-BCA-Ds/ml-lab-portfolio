@@ -1,60 +1,6 @@
 
 import { Link } from "react-router-dom";
-
-const NetworkVisual = () => (
-  <svg
-    className="home-network-svg"
-    viewBox="0 0 560 480"
-    role="img"
-    aria-label="Abstract interconnected neural network"
-  >
-    <defs>
-      <radialGradient id="networkGlow">
-        <stop offset="0%" stopColor="#70d9ff" stopOpacity=".3" />
-        <stop offset="100%" stopColor="#70d9ff" stopOpacity="0" />
-      </radialGradient>
-      <linearGradient id="networkLine" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#70d9ff" stopOpacity=".8" />
-        <stop offset="100%" stopColor="#a78bfa" stopOpacity=".55" />
-      </linearGradient>
-    </defs>
-
-    <circle cx="280" cy="230" r="210" fill="url(#networkGlow)" />
-    <circle cx="280" cy="230" r="185" fill="none" stroke="#8dbfff" strokeOpacity=".18" />
-    <circle cx="280" cy="230" r="145" fill="none" stroke="#8dbfff" strokeOpacity=".24" strokeDasharray="4 9" />
-    <circle cx="280" cy="230" r="105" fill="none" stroke="#8dbfff" strokeOpacity=".18" />
-
-    <g stroke="url(#networkLine)" strokeWidth="1.6" fill="none">
-      <path d="M115 130 L205 85 L280 120 L370 80 L445 150" />
-      <path d="M115 130 L165 235 L205 85 L280 230 L370 80" />
-      <path d="M445 150 L395 245 L370 80 L280 230 L165 235" />
-      <path d="M165 235 L205 365 L280 230 L355 370 L395 245" />
-      <path d="M205 365 L280 405 L355 370" />
-      <path d="M115 130 L280 230 L445 150" />
-      <path d="M205 85 L355 370" />
-      <path d="M370 80 L205 365" />
-      <path d="M165 235 L395 245" />
-      <path d="M280 120 L280 405" />
-    </g>
-
-    <g fill="#b9eaff" stroke="#d8f5ff" strokeWidth="2">
-      <circle cx="115" cy="130" r="6" />
-      <circle cx="205" cy="85" r="7" />
-      <circle cx="280" cy="120" r="5" />
-      <circle cx="370" cy="80" r="7" />
-      <circle cx="445" cy="150" r="6" />
-      <circle cx="165" cy="235" r="7" />
-      <circle cx="395" cy="245" r="7" />
-      <circle cx="205" cy="365" r="6" />
-      <circle cx="280" cy="405" r="5" />
-      <circle cx="355" cy="370" r="7" />
-    </g>
-
-    <circle cx="280" cy="230" r="28" fill="#70d9ff" opacity=".12" />
-    <circle cx="280" cy="230" r="12" fill="#b9eaff" />
-    <circle cx="280" cy="230" r="4" fill="#ffffff" />
-  </svg>
-);
+import "./HomeAIChat.css";
 
 const areas = [
   {
@@ -127,17 +73,47 @@ export default function Home() {
 
           <div className="home-visual">
             <div className="home-visual-top">
-              <span>FIG. 01 / NEURAL SYSTEM</span>
+              <span className="home-chat-section-label">AI PROJECT SUMMARY</span>
               <span>ML LAB</span>
             </div>
 
-            <div className="home-visual-art">
-              <div className="home-orbit home-orbit-one" />
-              <div className="home-orbit home-orbit-two" />
-              <NetworkVisual />
+            <div className="home-visual-art home-chat-art">
+              <div className="home-chat-orbit home-chat-orbit-one" />
+              <div className="home-chat-orbit home-chat-orbit-two" />
+
+              <div className="home-chat-window">
+                <div className="home-chat-heading">
+                  <div className="home-chat-avatar" aria-hidden="true">
+                    <span>✳</span>
+                  </div>
+                  <div className="home-chat-identity">
+                    <strong>ML Lab Intelligence</strong>
+                    <span><i /> AI ASSISTANT</span>
+                  </div>
+                  <span className="home-chat-menu" aria-hidden="true">···</span>
+                </div>
+
+                <div className="home-chat-messages" aria-label="Example AI conversation">
+                  <div className="home-chat-message home-chat-user">
+                    What does this ML project solve?
+                  </div>
+                  <div className="home-chat-answer-row">
+                    <div className="home-chat-mini-avatar" aria-hidden="true">✳</div>
+                    <div className="home-chat-message home-chat-answer">
+                      <span className="home-chat-answer-label">PROJECT INSIGHT</span>
+                      Explore the problem, understand the approach, and discover what the model learned.
+                    </div>
+                  </div>
+                  <div className="home-chat-typing" aria-label="AI preview">
+                    <span /> <span /> <span />
+                    <small>Ready to analyse your project</small>
+                  </div>
+                </div>
+              </div>
+
               <div className="home-visual-label">
-                <span>NEURAL NETWORK</span>
-                <span>CONNECTED SYSTEMS / 001</span>
+                <span>ASK · ANALYSE · UNDERSTAND</span>
+                <span>INTELLIGENCE / 001</span>
               </div>
             </div>
 
